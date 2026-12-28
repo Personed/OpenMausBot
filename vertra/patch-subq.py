@@ -16,10 +16,21 @@ Cada âncora é texto exato do bundle v0.1.223 e precisa casar pelo menos
 uma vez; se o upstream mudar a forma, o build quebra alto em vez de
 entregar imagem sem SubQ em silêncio. Quando o workflow buildar do
 fork, este patch sai e o código fonte assume.
+
+Cache: os assets são servidos com "immutable" por 1 ano e o nome de
+cada chunk carrega o hash do conteúdo. Alterar um chunk sem renomear
+mistura frontend velho (cache) com servidor novo. Por isso, depois de
+patchar, todo chunk alterado — e todo chunk que o referencia, em
+cascata, igual ao Vite — ganha nome com hash novo e todas as
+referências (imports, preload, HTML) são reescritas. O immutable do
+upstream fica intacto.
 """
+import base64
 import glob
+import hashlib
 import json
 import os
+import re
 import sys
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else "/opt/openmausbot"
@@ -83,13 +94,6 @@ PATCHES = [
     (SERVER,
      '"openrouter.key":{credential:"openrouterApiKey"}',
      '"openrouter.key":{credential:"openrouterApiKey"},"subq.key":{credential:"subqApiKey"}'),
-    # --- servidor: assets sem immutable ---
-    # O patch altera chunks com hash no nome sem renomear; com
-    # "immutable" por 1 ano o navegador nunca busca a versão
-    # patchada e mistura frontend velho com servidor novo.
-    (SERVER,
-     'safe.startsWith("/assets/")?"public, max-age=31536000, immutable"',
-     'safe.startsWith("/assets/")?"no-cache"'),
     # --- frontend: instância subq -> key kind subq (campo inline) ---
     (FRONT,
      'openrouter:"openrouter",mistral:"mistral"',
@@ -123,6 +127,9 @@ I18N = [
 ]
 
 
+CHANGED_FRONT = set()
+
+
 def apply(files, anchor, replacement):
     hits = 0
     for path in files:
@@ -132,7 +139,123 @@ def apply(files, anchor, replacement):
             hits += text.count(anchor)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text.replace(anchor, replacement))
+            if files is FRONT:
+                CHANGED_FRONT.add(path)
     return hits
+
+
+def _stem(filename):
+    base = filename[:-len(".js")]
+    stem, sep, h = base.rpartition("-")
+    if sep and re.fullmatch(r"[A-Za-z0-9_-]{8}", h):
+        return stem, h
+    return base, ""
+
+
+def rename_changed_chunks():
+    """Renomeia chunks alterados com hash novo e reescreve referências.
+
+    A cascata é a mesma do Vite: quem referencia um chunk renomeado
+    muda de conteúdo, então também é renomeado, até fechar o grafo.
+    O hash sai do conteúdo com as referências aos chunks renomeados
+    trocadas pelo stem (sem hash): determinístico e sem o problema
+    circular de hash depender do nome do vizinho.
+    """
+    if not CHANGED_FRONT:
+        print("rename: nenhum chunk do frontend alterado")
+        return True
+    contents = {}
+    for path in FRONT:
+        with open(path, "rb") as f:
+            contents[path] = f.read()
+    by_name = {os.path.basename(p): p for p in FRONT}
+
+    # Fecho: alterados + quem os referencia, recursivamente.
+    ref_pat = re.compile(rb"[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.js")
+    referrers = {}
+    for name, path in by_name.items():
+        for ref in {m.decode() for m in ref_pat.findall(contents[path])}:
+            if ref in by_name and ref != name:
+                referrers.setdefault(ref, set()).add(name)
+    closure = {os.path.basename(p) for p in CHANGED_FRONT}
+    queue = list(closure)
+    while queue:
+        for referrer in referrers.get(queue.pop(), ()):
+            if referrer not in closure:
+                closure.add(referrer)
+                queue.append(referrer)
+
+    # Nomes novos, sem colidir com nenhum nome existente ou atribuído.
+    taken = set(by_name)
+    stem_of = {n: _stem(n)[0] for n in closure}
+    rename = {}
+    for name in sorted(closure):
+        stem, old_hash = _stem(name)
+        canonical = ref_pat.sub(
+            lambda m: ((stem_of[m.group().decode()] + ".js").encode()
+                       if m.group().decode() in stem_of else m.group()),
+            contents[by_name[name]])
+        salt = 0
+        while True:
+            digest = hashlib.sha256(
+                canonical + (b"" if not salt else b"#" + str(salt).encode())
+            ).digest()
+            h = base64.urlsafe_b64encode(digest).decode().rstrip("=")[:8]
+            candidate = f"{stem}-{h}.js"
+            if h != old_hash and candidate not in taken:
+                break
+            salt += 1
+        rename[name] = candidate
+        taken.add(candidate)
+
+    # Reescreve referências em todo o dist e no dist-server.
+    ref_re = ref_pat
+    scan = []
+    for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "dist")):
+        for fn in files:
+            if fn.rsplit(".", 1)[-1] in ("js", "css", "html", "json",
+                                         "webmanifest", "txt", "map"):
+                scan.append(os.path.join(dirpath, fn))
+    scan += SERVER
+    for path in scan:
+        with open(path, "rb") as f:
+            data = f.read()
+        new = ref_re.sub(
+            lambda m: (rename[m.group().decode()].encode()
+                       if m.group().decode() in rename else m.group()), data)
+        if new != data:
+            with open(path, "wb") as f:
+                f.write(new)
+
+    # Renomeia via nome temporário para nunca colidir no caminho.
+    assets = os.path.dirname(FRONT[0])
+    for old_name, new_name in rename.items():
+        os.rename(os.path.join(assets, old_name),
+                  os.path.join(assets, new_name + ".renaming"))
+    for old_name, new_name in rename.items():
+        os.rename(os.path.join(assets, new_name + ".renaming"),
+                  os.path.join(assets, new_name))
+
+    # Prova interna: nenhum nome antigo pode sobrar em referência.
+    leftovers = []
+    for path in scan:
+        final = path
+        base = os.path.basename(path)
+        if base in rename:
+            final = os.path.join(os.path.dirname(path), rename[base])
+        with open(final, "rb") as f:
+            data = f.read()
+        if any(m.decode() in rename for m in ref_re.findall(data)):
+            leftovers.append(final)
+    if leftovers:
+        print(f"ERRO: referências a nomes antigos sobraram em {leftovers}",
+              file=sys.stderr)
+        return False
+    direct = sorted(os.path.basename(p) for p in CHANGED_FRONT)
+    print(f"rename: {len(rename)} chunks com hash novo "
+          f"({len(direct)} patchados + cascata de referências); "
+          f"ex.: " + ", ".join(f"{n} -> {rename[n]}" for n in direct[:3]))
+    return True
 
 
 def main():
@@ -185,6 +308,8 @@ def main():
         print(f"ERRO: {len(failed)} âncora(s) não encontrada(s); "
               "bundle mudou de forma, patch precisa de revisão.",
               file=sys.stderr)
+        return 1
+    if not rename_changed_chunks():
         return 1
     print("SubQ injetado no bundle: fleet + key kind + frontend")
     return 0
