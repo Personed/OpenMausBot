@@ -10,6 +10,7 @@ import {
 import { cn } from "@/lib/cn";
 import { avatarMarks, type AvatarKind } from "@/lib/avatar-marks";
 import { CHROME_EYES, CHROME_GRADIENT, MAUS_COLORS, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
+import { BoopFaceAvatar } from "./BoopFaceAvatar";
 import { CursorAvatar, type CursorAvatarHandle } from "./CursorAvatar";
 import { ACTIVE_STATES } from "./mascot-motion";
 import { MOTION_FACE, useBeatState } from "./mascot-beat";
@@ -18,7 +19,6 @@ import { MASCOT_BODIES, botMascotBody } from "../../shared/mascot-bodies";
 import { isCarvedBody, type BotBodyId } from "../../shared/bot-body";
 import { engineBody } from "../../shared/object-bodies";
 import { isWinkfoldBody } from "../../shared/winkfold-bodies";
-import { useFestivalDress, wornBody } from "@/lib/festival-dress";
 import { t } from "@/lib/i18n";
 import { smallPictureSrc } from "@/lib/small-picture";
 import { CarvedAvatar, vivid } from "./CarvedAvatar";
@@ -259,7 +259,6 @@ export function resolveBotAvatarOutcome(params: {
 
 export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotProps }: BotAvatarProps) {
   const profile = botAvatarProfile(bot);
-  const festival = useFestivalDress();
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => setImageFailed(false), [profile.avatarUrl]);
@@ -272,13 +271,15 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
 
   if (outcome !== "flatImage") {
     return (
-      <MausAvatar
-        bodyId={wornBody(bot.mascotBody, bot.color, festival) ?? "cursor"}
-        {...mascotProps}
+      <BoopFaceAvatar
         color={bot.color}
         faceColor={bot.mascotFaceColor}
         bodyColor={bot.mascotBodyColor}
-        material={bot.mascotMaterial}
+        state={mascotProps.state}
+        motion={mascotProps.motion}
+        motionKey={mascotProps.motionKey}
+        animated={mascotProps.animated}
+        trackPointer={mascotProps.trackPointer}
         gradient={readable ? roomAvatarGradient(bot.color) : undefined}
         size={size}
         label={label ?? bot.name}
