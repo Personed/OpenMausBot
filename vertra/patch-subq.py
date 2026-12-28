@@ -258,6 +258,53 @@ def rename_changed_chunks():
     return True
 
 
+
+def verify_frontend_integrity():
+    """Prova de integridade do frontend depois do rename.
+
+    Toda referência a asset (imports, preload, HTML) precisa apontar
+    para arquivo existente. Referência quebrada aqui é o que mistura
+    chunks de versões diferentes no navegador e derruba a UI com TDZ
+    em chunk compartilhado; melhor quebrar o build. Também grava
+    dist/build-stamp.json para conferir de fora qual build está no ar
+    (GET /build-stamp.json) sem depender do painel.
+    """
+    dist = os.path.join(ROOT, "dist")
+    existing = set()
+    for dirpath, _dirs, files in os.walk(dist):
+        for fn in files:
+            existing.add(os.path.relpath(os.path.join(dirpath, fn), dist))
+    ref_pat = re.compile(r"(?:assets/|\./)([A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(?:js|css))")
+    missing = {}
+    for dirpath, _dirs, files in os.walk(dist):
+        for fn in files:
+            if fn.rsplit(".", 1)[-1] not in ("js", "css", "html", "json",
+                                             "webmanifest", "txt"):
+                continue
+            path = os.path.join(dirpath, fn)
+            with open(path, encoding="utf-8", errors="ignore") as f:
+                text = f.read()
+            for ref in set(ref_pat.findall(text)):
+                if f"assets/{ref}" not in existing and ref not in existing:
+                    missing.setdefault(ref, []).append(
+                        os.path.relpath(path, dist))
+    if missing:
+        for ref, where in sorted(missing.items())[:10]:
+            print(f"ERRO: asset referenciado e ausente: {ref} "
+                  f"(em {', '.join(where[:3])})", file=sys.stderr)
+        return False
+    with open(os.path.join(dist, "index.html"), "rb") as f:
+        index_hash = hashlib.sha256(f.read()).hexdigest()[:16]
+    stamp = {"patch": "subq", "indexHtmlSha256": index_hash,
+             "assets": len(existing)}
+    with open(os.path.join(dist, "build-stamp.json"), "w",
+              encoding="utf-8") as f:
+        json.dump(stamp, f)
+    print(f"integridade do frontend: ok ({len(existing)} arquivos, "
+          f"index {index_hash}); carimbo em /build-stamp.json")
+    return True
+
+
 def main():
     failed = []
     for files, anchor, replacement in PATCHES:
@@ -310,6 +357,8 @@ def main():
               file=sys.stderr)
         return 1
     if not rename_changed_chunks():
+        return 1
+    if not verify_frontend_integrity():
         return 1
     print("SubQ injetado no bundle: fleet + key kind + frontend")
     return 0
