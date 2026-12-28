@@ -1,21 +1,31 @@
 name: Vertra deploy
 
 # Depois que o workflow "Docker image" (docker.yml do upstream) publica a
-# imagem do fork no GHCR em um push na main, este workflow aponta a branch
-# `vertra` para a imagem nova. A Vertra Cloud esta vinculada a
-# Personed/OpenMausBot@vertra: um push nessa branch reconstroi a imagem Docker
-# "OpenMausBot" com o Dockerfile da raiz, e com "Atualizar os apps
-# automaticamente apos cada build" ligado o app OpenMausBot reinicia na versao
-# nova.
+# imagem do fork no GHCR num push na main (cada PR mergeada), este workflow
+# atualiza a camada Vertra em Personed/openmausbot-vertra para apontar para a
+# imagem nova. A Vertra Cloud esta vinculada a
+# Personed/openmausbot-vertra@main: um push nessa branch reconstroi a imagem
+# Docker "OpenMausBot" e, com "Atualizar os apps automaticamente apos cada
+# build" ligado, o app OpenMausBot reinicia na versao nova.
+#
+# O repo pequeno existe porque o contexto do OpenMausBot (~215 MB compactado) e
+# recusado pela Vertra (HTTP 413) no build por GitHub.
+#
+# Segredo necessario neste repo: VERTRA_DEPLOY_KEY = chave privada SSH de um
+# deploy key com escrita em Personed/openmausbot-vertra.
 on:
   workflow_run:
     workflows: ["Docker image"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit SHA com imagem ja publicada no GHCR (padrao: HEAD desta branch)"
+        required: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: vertra-deploy
@@ -23,18 +33,33 @@ concurrency:
 
 jobs:
   trigger:
-    name: Disparar rebuild na Vertra
+    name: Atualizar a camada Vertra e disparar o rebuild
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: vertra
-          fetch-depth: 0
-
-      - name: Apontar a vertra para a imagem recem-publicada
+      - name: Configurar deploy key
         env:
-          SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          VERTRA_DEPLOY_KEY: ${{ secrets.VERTRA_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VERTRA_DEPLOY_KEY" ]; then echo "secret VERTRA_DEPLOY_KEY ausente"; exit 1; fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VERTRA_DEPLOY_KEY" > ~/.ssh/vertra_deploy_key
+          chmod 600 ~/.ssh/vertra_deploy_key
+          ssh-keyscan -t rsa,ecdsa,ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null || true
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Clonar Personed/openmausbot-vertra
+        run: |
+          set -euo pipefail
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/vertra_deploy_key -o IdentitiesOnly=yes" \
+            git clone --branch main git@github.com:Personed/openmausbot-vertra.git vertra-repo
+
+      - name: Apontar o FROM para a imagem recem-publicada
+        working-directory: vertra-repo
+        env:
+          SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.sha || github.sha }}
         run: |
           set -euo pipefail
           IMAGE="ghcr.io/personed/openmausbot:sha-${SHA}"
@@ -42,18 +67,21 @@ jobs:
           ok=0
           for i in $(seq 1 20); do
             if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then ok=1; break; fi
-            echo "aguardando a tag no GHCR... ($i)"; sleep 15
+            echo "aguardando a tag no GHCR... ($i)"
+            sleep 15
           done
           if [ "$ok" != "1" ]; then echo "tag ${IMAGE} nao encontrada no GHCR"; exit 1; fi
+          if grep -qF "FROM ${IMAGE}" Dockerfile; then
+            echo "Dockerfile ja aponta para ${IMAGE}; nada a fazer."
+            exit 0
+          fi
           sed -i -E "s|^FROM ghcr\.io/personed/openmausbot:.*$|FROM ${IMAGE}|" Dockerfile
           grep -qF "FROM ${IMAGE}" Dockerfile
           {
             echo "imagem: ${IMAGE}"
             echo "commit: ${SHA}"
             echo "atualizado_em: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          } > vertra/image-ref.txt
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Dockerfile vertra/image-ref.txt
+          } > image-ref.txt
+          git add Dockerfile image-ref.txt
           git commit -m "chore(vertra): deploy da imagem ${SHA}"
-          git push origin HEAD:vertra
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/vertra_deploy_key -o IdentitiesOnly=yes" git push origin HEAD:main
