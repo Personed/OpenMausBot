@@ -1,1 +1,59 @@
+name: Vertra deploy
 
+# Depois que o workflow "Docker image" (docker.yml do upstream) publica a
+# imagem do fork no GHCR em um push na main, este workflow aponta a branch
+# `vertra` para a imagem nova. A Vertra Cloud esta vinculada a
+# Personed/OpenMausBot@vertra: um push nessa branch reconstroi a imagem Docker
+# "OpenMausBot" com o Dockerfile da raiz, e com "Atualizar os apps
+# automaticamente apos cada build" ligado o app OpenMausBot reinicia na versao
+# nova.
+on:
+  workflow_run:
+    workflows: ["Docker image"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vertra-deploy
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    name: Disparar rebuild na Vertra
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: vertra
+          fetch-depth: 0
+
+      - name: Apontar a vertra para a imagem recem-publicada
+        env:
+          SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/personed/openmausbot:sha-${SHA}"
+          echo "Imagem: ${IMAGE}"
+          ok=0
+          for i in $(seq 1 20); do
+            if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then ok=1; break; fi
+            echo "aguardando a tag no GHCR... ($i)"; sleep 15
+          done
+          if [ "$ok" != "1" ]; then echo "tag ${IMAGE} nao encontrada no GHCR"; exit 1; fi
+          sed -i -E "s|^FROM ghcr\.io/personed/openmausbot:.*$|FROM ${IMAGE}|" Dockerfile
+          grep -qF "FROM ${IMAGE}" Dockerfile
+          {
+            echo "imagem: ${IMAGE}"
+            echo "commit: ${SHA}"
+            echo "atualizado_em: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > vertra/image-ref.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Dockerfile vertra/image-ref.txt
+          git commit -m "chore(vertra): deploy da imagem ${SHA}"
+          git push origin HEAD:vertra
