@@ -2,7 +2,7 @@
 // what it brings (the Details sheet, also Import's preview), and the card's actions.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, Check, ChevronDown, Copy, FolderDown, Github, Library, Loader2, MoreHorizontal, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Copy, FolderDown, Library, Loader2, MoreHorizontal, RefreshCw, Trash2, Upload } from "lucide-react";
 
 import { COMMUNITY_UPLOAD_URL, TEMPLATE_UPDATE_MESSAGE, type TemplateAvatar, type TemplateCard, type TemplateDetails, type TemplateRepoPublish } from "../../shared/share-card";
 import { botBodyId } from "../../shared/bot-body";
@@ -19,6 +19,7 @@ import { type Message } from "@/state/store";
 import { useStoreSelector, useStoreDispatch } from "@/state/store-select";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON } from "./AskCard";
 import { BotAvatar } from "./Avatar";
+import { GithubIcon } from "./BrandIcons";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 
 const FACES = 4;
@@ -193,7 +194,7 @@ export function TemplateButtons({ actions, primary, view, extra, stacked = false
   );
   const githubFallback = card.fallback ? (
     <button type="button" data-template-upload onClick={() => openLink(COMMUNITY_UPLOAD_URL)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
-      <Github size={14} aria-hidden="true" />{t("template.uploadOnGithub")}
+      <GithubIcon size={14} aria-hidden="true" />{t("template.uploadOnGithub")}
     </button>
   ) : null;
   const secondary = <>
@@ -266,7 +267,7 @@ export function TemplateChatCard({ message, botId, threadId }: { message: Messag
   const overflow: SidebarMenuItem[] = card.status === "gone" ? [] : [
     ...(botId ? [{ key: "update", label: t("template.update"), icon: <RefreshCw size={16} />, onSelect: () => askBot(dispatch, botId, threadId, TEMPLATE_UPDATE_MESSAGE) }] : []),
     ...(team ? [{ key: "team", label: t("template.addToTeam", { team }), icon: <Library size={16} />, onSelect: () => void actions.addToTeam(team) }] : []),
-    ...(repoOffered ? [{ key: "repo", label: t("template.publishToRepo"), icon: <Github size={16} />, onSelect: () => setRepo(true) }] : []),
+    ...(repoOffered ? [{ key: "repo", label: t("template.publishToRepo"), icon: <GithubIcon size={16} />, onSelect: () => setRepo(true) }] : []),
     ...(card.fallback ? [] : [{ key: "save", label: t("template.saveFolder"), icon: <FolderDown size={16} />, onSelect: () => void actions.save() }]),
     { key: "delete", label: t("template.delete"), icon: <Trash2 size={16} />, separatorBefore: true, onSelect: () => void actions.remove() },
   ];

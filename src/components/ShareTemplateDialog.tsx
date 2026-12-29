@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { FolderDown, Github, Globe, Library, Loader2 } from "lucide-react";
+import { FolderDown, Globe, Library, Loader2 } from "lucide-react";
 
 import { COMMUNITY_UPLOAD_URL, type TemplateCard } from "../../shared/share-card";
 import { openExternalLink } from "@/lib/app-links";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { exportTemplate } from "@/lib/template-share";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON } from "./AskCard";
+import { GithubIcon } from "./BrandIcons";
 import type { PublishAction } from "./publish-template";
 import { TemplateButtons, TemplateCardBody, TemplateModal, TemplateNotes, TemplateRepoPublishDialog, useRepoPublishOffered, useTeamTemplatesOwner, useTemplateActions } from "./TemplateCard";
 
@@ -41,7 +42,7 @@ function Shared({ card, action }: { card: TemplateCard; action?: PublishAction }
       view={{ label: t("template.viewPullRequest"), url: actions.card.prUrl ?? actions.card.link }}
       extra={actions.card.status === "gone" ? null : <>
         {repoOffered && <button type="button" data-template-repo onClick={() => setRepo(true)} disabled={actions.busy !== null} className={deptActionChip}>
-          <Github size={14} aria-hidden="true" />{t("template.publishToRepo")}
+          <GithubIcon size={14} aria-hidden="true" />{t("template.publishToRepo")}
         </button>}
         {team && <button type="button" data-template-team onClick={() => void actions.addToTeam(team)} disabled={actions.busy !== null} className={deptActionChip}>
           {actions.busy === "team" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Library size={14} aria-hidden="true" />}
@@ -82,7 +83,7 @@ function DepartmentTemplate({ card }: { card: TemplateCard }) {
       </button>
       {repoOffered && <button type="button" data-template-repo onClick={() => setRepo(true)} disabled={busy !== null} className={chip}>{t("template.publishToRepo")}</button>}
       {shown.fallback
-        ? <button type="button" data-template-upload onClick={() => void openExternalLink(COMMUNITY_UPLOAD_URL).catch(() => {})} className={chip}><Github size={14} aria-hidden="true" />{t("template.uploadOnGithub")}</button>
+        ? <button type="button" data-template-upload onClick={() => void openExternalLink(COMMUNITY_UPLOAD_URL).catch(() => {})} className={chip}><GithubIcon size={14} aria-hidden="true" />{t("template.uploadOnGithub")}</button>
         : !publicStep && <button type="button" data-template-publish-step onClick={() => setPublishing(true)} disabled={busy !== null} className={chip}><Globe size={14} aria-hidden="true" />{t("template.publishToCommunityAsk")}</button>}
     </div>}
     {publicStep && <>

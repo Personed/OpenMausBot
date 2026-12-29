@@ -11,11 +11,12 @@ import { COMMUNITY_REPOSITORY_URL, type TemplateDetails } from "../../shared/sha
 import type { Routine } from "@/lib/routines";
 import { openExternalLink } from "@/lib/app-links";
 import { api, type Bot, type Group } from "@/state/store";
-import { ArrowLeft, Check, ExternalLink, Github, Loader2, Search, X } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, Loader2, Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { catalogFolderLink, catalogMatches, type TeamCatalog, type TeamCatalogEntry } from "@/lib/team-catalog";
 
+import { GithubIcon } from "./BrandIcons";
 import { ReadyBotGallery } from "./ReadyBotGallery";
 import { TeamCatalogCard } from "./TeamCatalogCard";
 import { OrgLibraryTab } from "./TeamLibraryPanelOrg";
@@ -283,7 +284,7 @@ export function TeamLibraryPanel({
                 className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
                 title={t("templates.openRepository")}
               >
-                <Github size={16} />
+                <GithubIcon size={16} />
                 <span className="max-sm:hidden">{t("templates.communityRepo")}</span>
                 <ExternalLink size={12} />
               </button>
