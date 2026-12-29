@@ -216,9 +216,13 @@ PATCHES = [
      'openrouter:"openrouter",mistral:"mistral"',
      'openrouter:"openrouter",subq:"subq",mistral:"mistral"'),
     # --- frontend: entrada na lista de chaves ---
-    (FRONT,
-     '{id:"mistral",section:"ai",labelKey:"keys.mistral.label"',
-     '{id:"subq",section:"ai",labelKey:"keys.subq.label",purposeKey:"keys.purpose.subq",name:"SubQ",env:["OMB_SUBQ_API_KEY"],words:["subq","savant"],mark:re("openai-compat"),kind:"key",target:me("subq",{slot:"subqApiKey",placeholder:"\\u2026",href:"https://console.subq.ai/api-keys",test:"subq",analytics:"subq"})},{id:"mistral",section:"ai",labelKey:"keys.mistral.label"'),
+    # NÃO é patch estático: mark/target são funções minificadas cujos
+    # nomes mudam a cada build (re/me num bundle, ae/Ie noutro). Nome
+    # hardcoded aqui já derrubou a UI inteira com TDZ ("Cannot access
+    # 're' before initialization") num bundle onde re era outra coisa
+    # declarada depois. Os nomes são derivados da entrada OpenRouter
+    # do próprio bundle em apply_subq_key_entry(), que falha alto se
+    # não encontrar.
     # --- frontend: slot de credencial -> patch de config ---
     (FRONT,
      'case"openrouterApiKey":return{openrouter:{key:e}};',
@@ -339,6 +343,39 @@ def apply(files, anchor, replacement):
                 f.write(text.replace(anchor, replacement))
             if files is FRONT:
                 CHANGED_FRONT.add(path)
+    return hits
+
+
+def apply_subq_key_entry():
+    """Insere a entrada SubQ na lista de chaves derivando os nomes
+    minificados de mark/target da entrada OpenRouter do mesmo chunk."""
+    pat = re.compile(
+        r'mark:([A-Za-z_$][\w$]*)\("openai-compat","openrouter"\),'
+        r'kind:"key",target:([A-Za-z_$][\w$]*)\("openrouter",')
+    anchor = '{id:"mistral",section:"ai",labelKey:"keys.mistral.label"'
+    hits = 0
+    for path in FRONT:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        m = pat.search(text)
+        if not m or anchor not in text:
+            continue
+        mark_fn, target_fn = m.group(1), m.group(2)
+        entry = (
+            '{id:"subq",section:"ai",labelKey:"keys.subq.label",'
+            'purposeKey:"keys.purpose.subq",name:"SubQ",'
+            'env:["OMB_SUBQ_API_KEY"],words:["subq","savant"],'
+            f'mark:{mark_fn}("openai-compat"),kind:"key",'
+            f'target:{target_fn}("subq",{{slot:"subqApiKey",'
+            'placeholder:"\\u2026",href:"https://console.subq.ai/api-keys",'
+            'test:"subq",analytics:"subq"})},'
+        )
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace(anchor, entry + anchor, 1))
+        CHANGED_FRONT.add(path)
+        hits += 1
+        print(f"ok  x1 entrada SubQ na lista de chaves "
+              f"(mark={mark_fn}, target={target_fn}, derivados do bundle)")
     return hits
 
 
@@ -510,6 +547,10 @@ def main():
         print(f"{'ok ' if hits else 'FALHOU'} x{hits} {anchor[:70]}")
         if not hits:
             failed.append(anchor)
+    if not apply_subq_key_entry():
+        print("FALHOU entrada SubQ na lista de chaves "
+              "(mark/target do OpenRouter não encontrados)")
+        failed.append("subq-key-entry")
     for anchor, replacement in I18N:
         hits = apply(FRONT, anchor, replacement)
         print(f"{'ok ' if hits else 'FALHOU'} x{hits} i18n {anchor[:50]}")
