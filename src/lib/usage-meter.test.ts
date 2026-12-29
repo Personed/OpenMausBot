@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CloudUsage, CloudUsageMeter } from "../../electron/cloud-home.mjs";
 import { setLocale } from "@/lib/i18n";
 import {
-  CARD_METERS, includedUsePercent, meterAmounts, meterBand, meterPercent, NEAR_LIMIT_PERCENT, nextPlan, resetLine, tightMeters, upgradeConfirmBody, upgradeLabel, upgradePath,
+  CARD_METERS, includedUsePercent, meterAmountFlow, meterAmounts, meterBand, meterPercent, NEAR_LIMIT_PERCENT, nextPlan, resetLine, tightMeters, upgradeConfirmBody, upgradeLabel, upgradePath,
   usageCardView,
 } from "./usage-meter";
 
@@ -108,6 +108,11 @@ describe("the words", () => {
     expect(meterAmounts(meter("storage", 120, 100))).toBe("100 of 100 GB");
     expect(resetLine(usage([]))).toBe("Resets on Nov 1.");
     expect(resetLine(usage([], { trialEndsAt: Date.UTC(2026, 9, 27) }))).toBe("Your full allowance starts on Oct 27.");
+  });
+  it("hands a rolling view the template and one format for both numbers, and nothing for money", () => {
+    expect(meterAmountFlow(meter("computerHours", 241.46, 300))).toEqual({ template: "{used} of {max} hours", used: 241.46, max: 300, format: { maximumFractionDigits: 1 } });
+    expect(meterAmountFlow(meter("storage", 120, 100))).toMatchObject({ used: 100, max: 100 });
+    expect(meterAmountFlow(meter("research", 4.2, 15))).toBeNull();
   });
 });
 

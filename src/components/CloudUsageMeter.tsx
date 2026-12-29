@@ -10,10 +10,10 @@ import { Card, SettingsLook, SIMPLE_CARD } from "./SettingsPrimitives";
 import { localDesktopPage } from "./onboarding/welcome-viewer";
 import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { cn } from "@/lib/cn";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import {
-  meterAmounts, meterBand, meterLabel, meterPercent, nextPlan, readUsageCardDismissed, rememberUsageCardDismissed, resetLine,
+  meterAmountFlow, meterAmounts, meterBand, meterLabel, meterPercent, nextPlan, readUsageCardDismissed, rememberUsageCardDismissed, resetLine,
   upgradeConfirmBody, upgradeLabel, upgradePath, usageCardView, type MeterBand,
 } from "@/lib/usage-meter";
 import type { LocaleKey } from "@/locales";
@@ -49,13 +49,30 @@ export function MeterBar({ meter, label, compact = false }: { meter: CloudUsageM
 const BAR: Record<MeterBand, string> = { ok: "bg-accent", near: "bg-warning", full: "bg-danger" };
 const AMOUNT: Record<MeterBand, string> = { ok: "text-ink-secondary", near: "text-warning", full: "text-danger" };
 
+/** The amount line with its numbers rolling when usage changes; money stays plain (see
+ *  meterAmountFlow). The words are the locale's own template, so each language keeps its order
+ *  around the two numbers. */
+function MeterAmounts({ meter }: { meter: CloudUsageMeter }) {
+  const flow = meterAmountFlow(meter);
+  if (!flow) return <>{meterAmounts(meter)}</>;
+  return (
+    <>
+      {flow.template.split(/(\{used\}|\{max\})/).map((part, index) =>
+        part === "{used}" || part === "{max}"
+          ? <NumberFlow key={index} value={part === "{used}" ? flow.used : flow.max} locales={activeLocale()} format={flow.format} spinTiming={{ duration: 300 }} />
+          : part,
+      )}
+    </>
+  );
+}
+
 export function MeterRow({ meter, compact = false }: { meter: CloudUsageMeter; compact?: boolean }) {
   const label = meterLabel(meter.kind), band = meterBand(meterPercent(meter));
   return (
     <div className={compact ? "mt-2.5" : "py-2.5"}>
       <div className={cn("mb-1 flex flex-wrap items-baseline justify-between gap-x-3", compact ? "text-[12px]" : "text-[13px]")}>
         <span className="min-w-0 text-ink">{label}</span>
-        <span className={cn("ms-auto shrink-0 tabular-nums", AMOUNT[band])}>{meterAmounts(meter)}</span>
+        <span className={cn("ms-auto shrink-0 tabular-nums", AMOUNT[band])}><MeterAmounts meter={meter} /></span>
       </div>
       <MeterBar meter={meter} label={label} compact={compact} />
     </div>
