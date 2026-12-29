@@ -456,12 +456,17 @@ class BotDb implements BotDatabase, BudgetHolder {
       try {
         const prepared = await preparePageQuery(open.binding, conn, sql, params);
         const result = await prepared.stream();
-        const rows: Cell[][] = [];
-        for (let chunk = await result.fetchChunk(); chunk && chunk.rowCount > 0 && rows.length <= options.maxRows; chunk = await result.fetchChunk()) {
-          rows.push(...this.cells(open.binding, chunk));
+        try {
+          const rows: Cell[][] = [];
+          for (let chunk = await result.fetchChunk(); chunk && chunk.rowCount > 0 && rows.length <= options.maxRows; chunk = await result.fetchChunk()) {
+            rows.push(...this.cells(open.binding, chunk));
+          }
+          const kept = rows.slice(0, options.maxRows);
+          return { columns: this.resultColumns(result), rows: kept, rowCount: kept.length, truncated: rows.length > options.maxRows, elapsedMs: Math.round(performance.now() - started) };
+        } finally {
+          // DuckDB 2.0 blocks a connection whose streaming result was not read to the end: close it before the ROLLBACK.
+          result.closeSync();
         }
-        const kept = rows.slice(0, options.maxRows);
-        return { columns: this.resultColumns(result), rows: kept, rowCount: kept.length, truncated: rows.length > options.maxRows, elapsedMs: Math.round(performance.now() - started) };
       } finally {
         await conn.run("ROLLBACK").catch(() => undefined);
       }
