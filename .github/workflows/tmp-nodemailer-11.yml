@@ -1,0 +1,49 @@
+name: tmp nodemailer 11
+on:
+  push:
+    branches: [chore/nodemailer-11]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - name: Bump nodemailer and resolve the lockfile
+        run: |
+          sed -i 's/"nodemailer": "10.3.1"/"nodemailer": "11.4.1"/' package.json
+          grep -n '"nodemailer"' package.json
+          grep -q '"nodemailer": "11.4.1"' package.json
+          pnpm install --no-frozen-lockfile
+      - name: Commit the bump
+        run: |
+          git config user.name "omb-ci"
+          git config user.email "omb-ci@users.noreply.github.com"
+          git add package.json pnpm-lock.yaml
+          git diff --cached --stat
+          if git diff --cached --quiet; then
+            echo "already committed"
+          else
+            git commit -m "chore(deps): nodemailer 10.3.1 -> 11.4.1"
+            git push
+          fi
+      - run: pnpm install --frozen-lockfile
+      - name: Resolved nodemailer version
+        run: |
+          pnpm ls nodemailer --depth 0
+          grep -n 'nodemailer' pnpm-lock.yaml | head -20
+          ! grep -n 'nodemailer@10\.' pnpm-lock.yaml
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - name: Tests around email and sign-in mail
+        env:
+          OMB_VITEST_WORKERS: "4"
+        run: pnpm exec vitest run server/email server/sign-in-mail.test.ts server/account-signin.test.ts server/email-signin.test.ts server/routes/speech-smtp.test.ts server/routes/speech-registration.test.ts server/license-seats.test.ts
+      - run: pnpm build
+      - run: pnpm build:server
