@@ -25,6 +25,9 @@ const nodes = (value: ReactNode): Node[] => {
   return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
 };
 const button = (tree: Node[], text: string) => tree.find(node => node.type === "button" && renderToStaticMarkup(node).includes(text));
+// A rolling amount is a custom element whose server markup carries a shadow template and a style;
+// only what is left is the words a person reads.
+const words = (html: string) => html.replace(/<template[\s\S]*?<\/template\s*>|<style[\s\S]*?<\/style\s*>/g, "").replace(/<[^>]*>/g, "");
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 const RESETS = Date.UTC(2026, 10, 1);
 const usage = (extra: Partial<CloudUsage> = {}): CloudUsage => ({ tier: "pro", resetsAt: RESETS,
@@ -48,7 +51,8 @@ describe("the sidebar card", () => {
   };
   it("shows the tight allowance, used of included with its bar, when it starts over, Upgrade and a quiet hide", () => {
     const { html, tree, onUpgrade, onHide, onSeeAll } = card();
-    for (const text of ["You&#x27;re close to your plan&#x27;s limit", "Cloud desktop hours", "285 of 300 hours", "Resets on Nov 1.", "Upgrade to Max", "See all usage"]) expect(html).toContain(text);
+    for (const text of ["You&#x27;re close to your plan&#x27;s limit", "Cloud desktop hours", "Resets on Nov 1.", "Upgrade to Max", "See all usage"]) expect(html).toContain(text);
+    expect(words(html)).toContain("285 of 300 hours");
     expect(html).toContain('role="progressbar"'); expect(html).toContain('aria-valuenow="95"'); expect(html).toContain('data-band="near"');
     expect(html).not.toContain("Voice replies");
     button(tree, "Upgrade to Max")!.props.onClick();
@@ -73,8 +77,9 @@ describe("Settings → General", () => {
   };
   it("lists every allowance with its meter and the plan, and offers each bigger plan", () => {
     const { html, tree, onUpgrade } = section(usage({ tier: "starter", upgrades: [{ tier: "max", amount: 9900 }, { tier: "pro", amount: 4900 }] }));
-    for (const text of ["MausBot Cloud usage", "What your Starter plan includes this month", "285 of 300 hours", "12,000 of 60,000 characters", "41.2 of 100 GB",
+    for (const text of ["MausBot Cloud usage", "What your Starter plan includes this month",
       "Resets on Nov 1.", "Upgrade to Pro · $49/month", "Upgrade to Max · $99/month"]) expect(html).toContain(text);
+    for (const text of ["285 of 300 hours", "12,000 of 60,000 characters", "41.2 of 100 GB"]) expect(words(html)).toContain(text);
     expect(html.match(/role="progressbar"/g)).toHaveLength(3);
     button(tree, "Upgrade to Max")!.props.onClick();
     expect(onUpgrade).toHaveBeenCalledWith("max");

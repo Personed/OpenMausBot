@@ -71,17 +71,32 @@ const LABEL: Record<CloudUsageKind, LocaleKey> = {
 };
 export const meterLabel = (kind: CloudUsageKind) => t(LABEL[kind]);
 
-const number = (value: number, digits = 0) => new Intl.NumberFormat(activeLocale(), { maximumFractionDigits: digits }).format(value);
+/** One line per meter kind: its words in the locale, and how many fraction
+ *  digits its numbers keep. Money is formatted per value by `usd`. */
+const AMOUNT: Record<CloudUsageKind, { key: LocaleKey; digits: number; money?: boolean }> = {
+  computerHours: { key: "usageMeter.amount.hours", digits: 1 },
+  voice: { key: "usageMeter.amount.characters", digits: 0 },
+  decisions: { key: "usageMeter.amount.decisions", digits: 0 },
+  x: { key: "usageMeter.amount.calls", digits: 0 },
+  research: { key: "usageMeter.amount.dollars", digits: 0, money: true },
+  storage: { key: "usageMeter.amount.gb", digits: 1 },
+};
+const amountValues = (meter: CloudUsageMeter) => ({ used: Math.min(meter.used, meter.max), max: meter.max });
+const amountText = (value: number, digits: number) => new Intl.NumberFormat(activeLocale(), { maximumFractionDigits: digits }).format(value);
 export function meterAmounts(meter: CloudUsageMeter): string {
-  const used = Math.min(meter.used, meter.max);
-  switch (meter.kind) {
-    case "computerHours": return t("usageMeter.amount.hours", { used: number(used, 1), max: number(meter.max) });
-    case "voice": return t("usageMeter.amount.characters", { used: number(used), max: number(meter.max) });
-    case "decisions": return t("usageMeter.amount.decisions", { used: number(used), max: number(meter.max) });
-    case "x": return t("usageMeter.amount.calls", { used: number(used), max: number(meter.max) });
-    case "research": return t("usageMeter.amount.dollars", { used: usd(used), max: usd(meter.max) });
-    case "storage": return t("usageMeter.amount.gb", { used: number(used, 1), max: number(meter.max) });
-  }
+  const { used, max } = amountValues(meter);
+  const { key, digits, money } = AMOUNT[meter.kind];
+  return t(key, { used: money ? usd(used) : amountText(used, digits), max: money ? usd(max) : amountText(max, digits) });
+}
+
+/** The same line for a view that rolls its numbers: the words with `{used}`
+ *  and `{max}` left in, and the one number format both share. Money is left
+ *  out: `usd` drops trailing cents per value ("$4.20 of $15"), which one
+ *  format cannot do for two numbers. */
+export function meterAmountFlow(meter: CloudUsageMeter): { template: string; used: number; max: number; format: Intl.NumberFormatOptions } | null {
+  const { key, digits, money } = AMOUNT[meter.kind];
+  if (money) return null;
+  return { template: t(key), ...amountValues(meter), format: { maximumFractionDigits: digits } };
 }
 
 const shortDate = (value: number) => new Intl.DateTimeFormat(activeLocale(), { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(value));
