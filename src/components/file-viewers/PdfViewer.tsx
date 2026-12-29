@@ -5,7 +5,7 @@ import { GlobalWorkerOptions, getDocument, TextLayer, type PDFDocumentLoadingTas
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { BundledCMapReader, BundledStandardFonts } from "@/lib/pdf-assets";
+import { BundledBinaryData } from "@/lib/pdf-assets";
 import { findInPage, fitToWidth, foldCase, pageAt, pageLinks, pagesInView, pageTops, usablePageSize, type PdfMatch } from "@/lib/pdf-view";
 import { previewHeight } from "../HtmlFilePreview";
 import "./pdf-viewer.css";
@@ -73,8 +73,8 @@ function DrawnPdf({ data, fill = false, onSelectionChange, onFailed }: ViewerPro
       try {
         const bytes = new Uint8Array(await data.arrayBuffer());
         if (cancelled) return;
-        // Security: pdf.js never compiles code from the file, and no scripting sandbox is loaded, so the PDF's own scripts never run.
-        loading = getDocument({ data: bytes, isEvalSupported: false, enableXfa: false, CMapReaderFactory: BundledCMapReader, StandardFontDataFactory: BundledStandardFonts });
+        // Security: no scripting sandbox is loaded, so the PDF's own scripts never run, and bundled cmaps and fonts are read only from the app's own files, never the network.
+        loading = getDocument({ data: bytes, enableXfa: false, useWorkerFetch: false, BinaryDataFactory: BundledBinaryData });
         const loaded = await loading.promise;
         const first = await loaded.getPage(1);
         const viewport = first.getViewport({ scale: 1 });
@@ -428,9 +428,7 @@ function PdfPage({ pdf, number, scale, size, onSize, near, matches, current }: {
     const target = canvas.current;
     target.width = Math.floor(viewport.width * ratio);
     target.height = Math.floor(viewport.height * ratio);
-    const context = target.getContext("2d");
-    if (!context) return;
-    let render: RenderTask | null = page.render({ canvasContext: context, viewport, transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0] });
+    let render: RenderTask | null = page.render({ canvas: target, viewport, transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0] });
     render.promise.catch((error: unknown) => {
       if (!(error instanceof Error && error.name === "RenderingCancelledException")) setBroken(true);
     }).finally(() => { render = null; });
@@ -473,7 +471,8 @@ function PdfPage({ pdf, number, scale, size, onSize, near, matches, current }: {
       }}>{t("chat.retry")}</button>
     </div>}
     {viewport && links.map((link, index) => {
-      const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(link.rect);
+      const [x1, y1] = viewport.convertToViewportPoint(link.rect[0], link.rect[1]);
+      const [x2, y2] = viewport.convertToViewportPoint(link.rect[2], link.rect[3]);
       return <a key={index} href={link.url} target="_blank" rel="noreferrer noopener" title={link.url} aria-label={link.url}
         className="absolute z-[2] hover:bg-accent/15" style={{ left: Math.min(x1!, x2!), top: Math.min(y1!, y2!), width: Math.abs(x2! - x1!), height: Math.abs(y2! - y1!) }} />;
     })}

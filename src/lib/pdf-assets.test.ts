@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BundledCMapReader, BundledStandardFonts, bundledPdfAssetCounts } from "./pdf-assets";
+import { BundledBinaryData, bundledPdfAssetCounts } from "./pdf-assets";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -16,8 +16,8 @@ describe("bundled pdf.js assets", () => {
       requested.push(url);
       return new Response(new Uint8Array([1, 2, 3]));
     });
-    await expect(new BundledCMapReader().fetch({ name: "UniJIS-UCS2-H" })).resolves.toEqual({ cMapData: new Uint8Array([1, 2, 3]), isCompressed: true });
-    await expect(new BundledStandardFonts().fetch({ filename: "FoxitSerif.pfb" })).resolves.toEqual(new Uint8Array([1, 2, 3]));
+    await expect(new BundledBinaryData().fetch({ kind: "cMapUrl", filename: "UniJIS-UCS2-H.bcmap" })).resolves.toEqual(new Uint8Array([1, 2, 3]));
+    await expect(new BundledBinaryData().fetch({ kind: "standardFontDataUrl", filename: "FoxitSerif.pfb" })).resolves.toEqual(new Uint8Array([1, 2, 3]));
     expect(requested).toHaveLength(2);
     for (const url of requested) expect(url).not.toMatch(/^https?:/);
   });
@@ -25,7 +25,7 @@ describe("bundled pdf.js assets", () => {
   it("refuses a name the app does not ship instead of reaching out", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
-    await expect(new BundledCMapReader().fetch({ name: "../../secret" })).rejects.toThrow();
+    await expect(new BundledBinaryData().fetch({ kind: "cMapUrl", filename: "../../secret" })).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();
   });
 });
