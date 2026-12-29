@@ -40,6 +40,8 @@ jobs:
           fi
       - name: Frozen install
         run: pnpm install --frozen-lockfile
+      - name: Find removed sequential APIs
+        run: grep -rnE '\.sequential\(|sequential: true' --include='*.ts' --include='*.tsx' --include='*.mjs' --include='*.js' . | grep -v node_modules || true
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm exec vite build
