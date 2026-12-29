@@ -2,6 +2,7 @@ name: tmp ag-grid 37
 on:
   push:
     branches: [chore/ag-grid-37]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -33,7 +34,10 @@ jobs:
           fi
       - run: pnpm install --frozen-lockfile
       - name: Resolved ag-grid versions
-        run: pnpm ls ag-grid-community ag-grid-react --depth 0
+        run: |
+          pnpm ls ag-grid-community ag-grid-react --depth 0
+          grep -n 'ag-grid-community@\|ag-grid-react@\|ag-stack@\|ag-charts-types@' pnpm-lock.yaml | head -20
+          ! grep -n 'ag-grid-community@36\|ag-grid-react@36\|ag-stack@36\|ag-charts-types@14' pnpm-lock.yaml
       - run: pnpm typecheck
       - run: pnpm lint
       - name: Tests around the data grid
