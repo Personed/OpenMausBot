@@ -1,0 +1,25 @@
+name: tmp-lockfile
+on:
+  push:
+    branches: [tmp/numberflow-lock]
+permissions:
+  contents: write
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - run: pnpm add -w @number-flow/react@^0.6.2 --lockfile-only
+      - name: Commit result and remove this workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm .github/workflows/tmp-lockfile.yml
+          git add -A package.json pnpm-lock.yaml .github/workflows/tmp-lockfile.yml
+          git commit -m "chore(deps): lock @number-flow/react"
+          git push
