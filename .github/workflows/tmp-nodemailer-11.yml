@@ -37,8 +37,9 @@ jobs:
       - name: Resolved nodemailer version
         run: |
           pnpm ls nodemailer --depth 0
-          grep -n 'nodemailer' pnpm-lock.yaml | head -20
-          ! grep -n 'nodemailer@10\.' pnpm-lock.yaml
+          node --input-type=module -e 'import { readFileSync } from "node:fs"; const spec = JSON.parse(readFileSync("package.json", "utf8")).dependencies.nodemailer; const installed = JSON.parse(readFileSync("node_modules/nodemailer/package.json", "utf8")).version; console.log("package.json spec:", spec, "| installed:", installed); if (spec !== "11.4.1" || installed !== "11.4.1") process.exit(1);'
+          grep -n -A2 '^      nodemailer:' pnpm-lock.yaml
+          grep -n 'nodemailer@' pnpm-lock.yaml
       - run: pnpm typecheck
       - run: pnpm lint
       - name: Tests around email and sign-in mail
