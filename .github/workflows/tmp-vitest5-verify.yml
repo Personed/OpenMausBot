@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Build, typecheck, and lint
+    name: vitest 5 verify
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -41,7 +41,8 @@ jobs:
       - name: Frozen install
         run: pnpm install --frozen-lockfile
       - name: Find removed sequential APIs
-        run: grep -rnE '\.sequential\(|sequential: true' --include='*.ts' --include='*.tsx' --include='*.mjs' --include='*.js' . | grep -v node_modules || true
+        run: |
+          grep -rnE '\.sequential\(|sequential: true' --include='*.ts' --include='*.tsx' --include='*.mjs' --include='*.js' . | grep -v node_modules || true
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm exec vite build
