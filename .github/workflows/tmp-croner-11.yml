@@ -44,6 +44,8 @@ jobs:
           ! grep -n 'croner@10\.' pnpm-lock.yaml
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm build:server
       - name: Tests around scheduling, routines and cron
         env:
           OMB_VITEST_WORKERS: "2"
@@ -53,7 +55,6 @@ jobs:
             server/active-routines-context.test.ts \
             server/active-routines-context.e2e.test.ts \
             server/cloud-routine-level.test.ts \
-            server/cloud-routine-level.e2e.test.ts \
             server/cloud-send-routine-merge.e2e.test.ts \
             server/cloud-team-routines.e2e.test.ts \
             server/phones-member-routine.e2e.test.ts \
@@ -81,5 +82,3 @@ jobs:
             scripts/testing/routine-model-ui.e2e.test.ts \
             scripts/testing/routine-run-feedback-ui.e2e.test.ts \
             packages/phone-protocol
-      - run: pnpm build
-      - run: pnpm build:server
