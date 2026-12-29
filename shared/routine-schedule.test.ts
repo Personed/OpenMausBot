@@ -40,9 +40,15 @@ describe("cron date calculator", () => {
     expect(runs("0 9 1 * MON", "2026-09-30T23:59:00Z", 2)).toEqual(["2026-10-01T09:00:00.000Z", "2026-10-05T09:00:00.000Z"]);
   });
 
-  it("advances a nonexistent DST clock time through the spring gap", () => {
+  it("runs a fixed clock time in a spring-forward gap at the first valid time after the gap", () => {
     expect(runs("30 2 * * *", "2026-03-07T00:00:00Z", 3, "America/New_York")).toEqual([
-      "2026-03-07T07:30:00.000Z", "2026-03-08T07:30:00.000Z", "2026-03-09T06:30:00.000Z",
+      "2026-03-07T07:30:00.000Z", "2026-03-08T07:00:00.000Z", "2026-03-09T06:30:00.000Z",
+    ]);
+  });
+
+  it("skips times that do not exist for an interval pattern in a spring-forward gap", () => {
+    expect(runs("30 2,14 * * *", "2026-03-08T00:00:00Z", 2, "America/New_York")).toEqual([
+      "2026-03-08T18:30:00.000Z", "2026-03-09T06:30:00.000Z",
     ]);
   });
 
@@ -52,15 +58,30 @@ describe("cron date calculator", () => {
     ]);
     expect(runs("30 1 * * *", "2026-11-01T05:45:00Z", 1, "America/New_York")).toEqual(["2026-11-02T06:30:00.000Z"]);
     expect(runs("30 1 * * *", "2026-11-01T06:05:00Z", 1, "America/New_York")).toEqual(["2026-11-02T06:30:00.000Z"]);
+  });
+
+  it("runs an interval pattern once in a repeated DST hour, at its first occurrence", () => {
+    expect(runs("*/15 * * * *", "2026-11-01T04:50:00Z", 5, "America/New_York")).toEqual([
+      "2026-11-01T05:00:00.000Z", "2026-11-01T05:15:00.000Z", "2026-11-01T05:30:00.000Z", "2026-11-01T05:45:00.000Z", "2026-11-01T07:00:00.000Z",
+    ]);
+    expect(runs("*/15 * * * *", "2026-11-01T05:45:00Z", 2, "America/New_York")).toEqual([
+      "2026-11-01T07:00:00.000Z", "2026-11-01T07:15:00.000Z",
+    ]);
     expect(runs("* * * * *", "2026-11-01T06:05:00Z", 2, "America/New_York")).toEqual([
       "2026-11-01T07:00:00.000Z", "2026-11-01T07:01:00.000Z",
     ]);
   });
 
+  it("drops the second pass of a half-hour fall-back too (Australia/Lord_Howe)", () => {
+    expect(runs("*/15 * * * *", "2026-04-04T14:15:00Z", 5, "Australia/Lord_Howe")).toEqual([
+      "2026-04-04T14:30:00.000Z", "2026-04-04T14:45:00.000Z", "2026-04-04T15:30:00.000Z", "2026-04-04T15:45:00.000Z", "2026-04-04T16:00:00.000Z",
+    ]);
+  });
+
   it("only expands past a repeated clock time as far as the preview needs", () => {
     const calculate = vi.spyOn(Cron.prototype, "nextRuns");
-    expect(runs("30 1 * * *", "2026-11-01T06:05:00Z", 1, "America/New_York")).toEqual(["2026-11-02T06:30:00.000Z"]);
-    expect(calculate.mock.calls.map(call => call[0])).toEqual([1, 2]);
+    expect(runs("* * * * *", "2026-11-01T06:05:00Z", 1, "America/New_York")).toEqual(["2026-11-01T07:00:00.000Z"]);
+    expect(calculate.mock.calls.map(call => call[0])).toEqual([1, 2, 4, 8, 16, 32, 64]);
   });
 
   it.each(["@monthly", "0 0 9 1 * *", "0 0 9 1 * * 2027", "0 9 * *", "0 9 * * * @daily", "*".repeat(300)])("rejects non-five-field expression %s", expression => {
@@ -75,10 +96,15 @@ describe("cron date calculator", () => {
     expect(() => normalizeCronSchedule(schedule("0 9 1 * *", timeZone))).toThrow(/IANA timezone/);
   });
 
+  it("finds runs in years after 3000, up to year 9999", () => {
+    expect(runs("0 0 1 1 *", "3000-01-01T00:00:00Z", 2)).toEqual(["3001-01-01T00:00:00.000Z", "3002-01-01T00:00:00.000Z"]);
+  });
+
   it("rejects impossible or exhausted schedules instead of recording a permanently idle routine", () => {
     expect(() => normalizeCronSchedule(schedule("0 9 31 2 *"))).toThrow(/no future runs/);
     expect(() => normalizeCronSchedule(schedule("0 9 31 4 *"))).toThrow(/no future runs/);
-    expect(() => normalizeCronSchedule(schedule("0 0 1 1 *"), Date.parse("3000-01-01T00:00:00Z"))).toThrow(/no future runs/);
+    expect(() => normalizeCronSchedule(schedule("0 0 1 1 *"), Date.parse("9999-01-01T00:00:00Z"))).toThrow(/no future runs/);
+    expect(() => normalizeCronSchedule(schedule("0 0 1 1 *"), Date.parse("9999-12-31T23:59:00Z"))).toThrow(/no future runs/);
   });
 
   it.each(["endsAt", "startAt", "weekdays", "window"])("does not silently discard an unsupported cron restriction: %s", key => {

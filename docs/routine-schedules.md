@@ -101,9 +101,11 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
 
 - Dates that do not exist are skipped: the 31st skips shorter months and
   February 29 runs in leap years. **Last day** handles every month.
-- Daylight-saving gaps move the chosen wall-clock time forward through the
-  gap. During a repeated hour, a matching clock time runs once, at its first
-  occurrence. The preview uses the same calculation as execution.
+- Daylight-saving gaps move a fixed clock time such as `30 2 * * *` forward
+  to the first valid time after the gap; a pattern with a wildcard, step,
+  range or list skips the times that do not exist. During a repeated hour, a
+  matching clock time runs once, at its first occurrence. The preview uses the
+  same calculation as execution.
 - Routine execution defaults to **Bot’s current setup**: its selected model and
   configured computer, including a self-hosted VPS. No Boat key is needed for
   that VPS. **Boat cloud computer** is a separate, explicit choice: the bot's
