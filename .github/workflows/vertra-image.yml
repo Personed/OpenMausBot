@@ -1,18 +1,5 @@
 name: Vertra deploy
 
-# Depois que o workflow "Docker image" (docker.yml do upstream) publica a
-# imagem do fork no GHCR num push na main (cada PR mergeada), este workflow
-# atualiza a camada Vertra em Personed/openmausbot-vertra para apontar para a
-# imagem nova. A Vertra Cloud esta vinculada a
-# Personed/openmausbot-vertra@main: um push nessa branch reconstroi a imagem
-# Docker "OpenMausBot" e, com "Atualizar os apps automaticamente apos cada
-# build" ligado, o app OpenMausBot reinicia na versao nova.
-#
-# O repo pequeno existe porque o contexto do OpenMausBot (~215 MB compactado) e
-# recusado pela Vertra (HTTP 413) no build por GitHub.
-#
-# Segredo necessario neste repo: VERTRA_DEPLOY_KEY = chave privada SSH de um
-# deploy key com escrita em Personed/openmausbot-vertra.
 on:
   workflow_run:
     workflows: ["Docker image"]
@@ -25,7 +12,7 @@ on:
         required: false
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: vertra-deploy
@@ -33,31 +20,16 @@ concurrency:
 
 jobs:
   trigger:
-    name: Atualizar a camada Vertra e disparar o rebuild
+    name: Atualizar a branch vertra-deploy e disparar o rebuild
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
-      - name: Configurar deploy key
-        env:
-          VERTRA_DEPLOY_KEY: ${{ secrets.VERTRA_DEPLOY_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -z "$VERTRA_DEPLOY_KEY" ]; then echo "secret VERTRA_DEPLOY_KEY ausente"; exit 1; fi
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$VERTRA_DEPLOY_KEY" > ~/.ssh/vertra_deploy_key
-          chmod 600 ~/.ssh/vertra_deploy_key
-          ssh-keyscan -t rsa,ecdsa,ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null || true
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 1
 
-      - name: Clonar Personed/openmausbot-vertra
-        run: |
-          set -euo pipefail
-          GIT_SSH_COMMAND="ssh -i ~/.ssh/vertra_deploy_key -o IdentitiesOnly=yes" \
-            git clone --branch main git@github.com:Personed/openmausbot-vertra.git vertra-repo
-
-      - name: Apontar o FROM para a imagem recem-publicada
-        working-directory: vertra-repo
+      - name: Montar a branch orfa vertra-deploy
         env:
           SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.sha || github.sha }}
         run: |
@@ -71,17 +43,25 @@ jobs:
             sleep 15
           done
           if [ "$ok" != "1" ]; then echo "tag ${IMAGE} nao encontrada no GHCR"; exit 1; fi
-          if grep -qF "FROM ${IMAGE}" Dockerfile; then
-            echo "Dockerfile ja aponta para ${IMAGE}; nada a fazer."
-            exit 0
-          fi
-          sed -i -E "s|^FROM ghcr\.io/personed/openmausbot:.*$|FROM ${IMAGE}|" Dockerfile
-          grep -qF "FROM ${IMAGE}" Dockerfile
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          mkdir -p /tmp/deploy/vertra
+          cp vertra/deploy/Dockerfile /tmp/deploy/Dockerfile
+          cp vertra/patch-subq.py vertra/entrypoint.sh /tmp/deploy/vertra/
+          sed -i -E "s|^FROM ghcr\.io/personed/openmausbot:.*$|FROM ${IMAGE}|" /tmp/deploy/Dockerfile
+          grep -qF "FROM ${IMAGE}" /tmp/deploy/Dockerfile
           {
             echo "imagem: ${IMAGE}"
             echo "commit: ${SHA}"
             echo "atualizado_em: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          } > image-ref.txt
-          git add Dockerfile image-ref.txt
+          } > /tmp/deploy/image-ref.txt
+
+          git checkout --orphan vertra-deploy
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a /tmp/deploy/. .
+          git add -A
           git commit -m "chore(vertra): deploy da imagem ${SHA}"
-          GIT_SSH_COMMAND="ssh -i ~/.ssh/vertra_deploy_key -o IdentitiesOnly=yes" git push origin HEAD:main
+          git push --force origin HEAD:vertra-deploy

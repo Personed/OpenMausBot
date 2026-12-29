@@ -146,12 +146,12 @@ async function passwordSignInRoute(deps,req,res,path4,method){
 """
 
 OWNER_DISPATCH_JS = (
-    'if(__ombAuthRouteBlocked(path4))return json2(res,404,{error:"not found",code:"auth_route_disabled"});'
-    'if(path4==="/api/auth/password")return await passwordSignInRoute({sessions:sessions2,cookieName:SESSION_COOKIE,'
+    'if(__ombAuthRouteBlocked(path5))return json2(res,404,{error:"not found",code:"auth_route_disabled"});'
+    'if(path5==="/api/auth/password")return await passwordSignInRoute({sessions:sessions2,cookieName:SESSION_COOKIE,'
     'refusal:()=>HOSTED_WORKSPACE||CLOUD_TEAM?"Sign in through the workspace portal.":null,'
     'environment:()=>environmentDescriptor({environmentId:ENVIRONMENT_ID,...PLACE_NAME,desktopManaged:DESKTOP_MANAGED,'
     'emailSignIn:!1,sharedComputers:lendingEnabled(),cloudHome:!!CLOUD_HOME,cloudTeam:CLOUD_TEAM!==null,'
-    'ownHome:ownHome.takesMove(),cloudBotMove:cloudTakesMove(),botLink:botLink.accepts()})},req,res,path4,method);'
+    'ownHome:ownHome.takesMove(),cloudBotMove:cloudTakesMove(),botLink:botLink.accepts()})},req,res,path5,method);'
 )
 
 # (arquivos, âncora, substituição)
@@ -216,13 +216,17 @@ PATCHES = [
      'openrouter:"openrouter",mistral:"mistral"',
      'openrouter:"openrouter",subq:"subq",mistral:"mistral"'),
     # --- frontend: entrada na lista de chaves ---
-    (FRONT,
-     '{id:"mistral",section:"ai",labelKey:"keys.mistral.label"',
-     '{id:"subq",section:"ai",labelKey:"keys.subq.label",purposeKey:"keys.purpose.subq",name:"SubQ",env:["OMB_SUBQ_API_KEY"],words:["subq","savant"],mark:re("openai-compat"),kind:"key",target:me("subq",{slot:"subqApiKey",placeholder:"\\u2026",href:"https://console.subq.ai/api-keys",test:"subq",analytics:"subq"})},{id:"mistral",section:"ai",labelKey:"keys.mistral.label"'),
+    # NÃO é patch estático: mark/target são funções minificadas cujos
+    # nomes mudam a cada build (re/me num bundle, ae/Ie noutro). Nome
+    # hardcoded aqui já derrubou a UI inteira com TDZ ("Cannot access
+    # 're' before initialization") num bundle onde re era outra coisa
+    # declarada depois. Os nomes são derivados da entrada OpenRouter
+    # do próprio bundle em apply_subq_key_entry(), que falha alto se
+    # não encontrar.
     # --- frontend: slot de credencial -> patch de config ---
     (FRONT,
-     'case"openrouterApiKey":return{openrouter:{key:t}};',
-     'case"openrouterApiKey":return{openrouter:{key:t}};case"subqApiKey":return{subq:{key:t}};'),
+     'case"openrouterApiKey":return{openrouter:{key:e}};',
+     'case"openrouterApiKey":return{openrouter:{key:e}};case"subqApiKey":return{subq:{key:e}};'),
     (FRONT,
      '"metaApiKey","deepseekApiKey"]',
      '"metaApiKey","deepseekApiKey","subqApiKey"]'),
@@ -239,54 +243,50 @@ PATCHES = [
      'environment:deps.environment()}),!0}' + OWNER_AUTH_JS + 'import{createPublicKey as createPublicKey2}from"node:crypto";'),
     # --- servidor: bloqueio de pareamento + rota de senha no dispatch ---
     (SERVER,
-     'let path4=url2.pathname,method=req.method??"GET";',
-     'let path4=url2.pathname,method=req.method??"GET";' + OWNER_DISPATCH_JS),
+     'if(await emailSignInRoute({',
+     OWNER_DISPATCH_JS + 'if(await emailSignInRoute({'),
     (SERVER,
      '"/api/auth/member-code",CLI_LOGIN_PATH]}',
      '"/api/auth/member-code","/api/auth/password",CLI_LOGIN_PATH]}'),
     # --- frontend: tela de login e-mail/senha (PairPage no index) ---
     (FRONT, '[N,A]=i.useState(n&&!e?"email":"code")', '[N,A]=i.useState("email")'),
-    (FRONT, '[T,he]=i.useState(()=>wt(e))', '[T,he]=i.useState(!1)'),
+    (FRONT, '[T,xe]=i.useState(()=>vt(e))', '[T,xe]=i.useState(!1)'),
     (FRONT,
      'return e==="email"?n?a("pair.intro.emailSent",{email:o}):a("pair.intro.email"):',
      'return e==="email"?a("pair.passwordIntro"):'),
     (FRONT,
-     'onChange:u=>{fe(u.target.value),O(!1),Y("")}',
-     'onChange:u=>fe(u.target.value)'),
+     'onChange:d=>{he(d.target.value),O(!1),V("")}',
+     'onChange:d=>he(d.target.value)'),
     (FRONT,
-     '!H&&se(c)?t.jsxs("div",{"data-team-sign-in":!0',
+     '!P&&se(c)?t.jsxs("div",{"data-team-sign-in":!0',
      '!1?t.jsxs("div",{"data-team-sign-in":!0'),
     (FRONT,
-     'const s=Ye();if(s){const r=await $e(s);',
-     'const s=Ye();if(!1){const r=await $e(s);'),
+     'async function we(d){d.preventDefault(),h(!0),k(null);const w=j?await Ve({email:b,code:M,label:p}):await Ye(b);if(h(!1),!w.ok){k(w.error);return}if(j){location.replace(ae(location.search));return}O(!0)}',
+     'async function we(d){d.preventDefault(),h(!0),k(null);let w;try{w=await D("/api/auth/password",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({email:b.trim(),password:M,label:p})})}catch(e2){h(!1),k(a("pair.unreachable",{error:e2 instanceof Error?e2.message:String(e2)}));return}if(h(!1),w.ok){location.replace("/");return}k(a("pair.passwordFailed"))}'),
     (FRONT,
-     'async function ye(u){u.preventDefault(),h(!0),w(null);const k=j?await Ke({email:b,code:F,label:p}):await Ve(b);if(h(!1),!k.ok){w(k.error);return}if(j){location.replace(ae(location.search));return}O(!0)}',
-     'async function ye(u){u.preventDefault(),h(!0),w(null);let k;try{k=await D("/api/auth/password",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({email:b.trim(),password:F,label:p})})}catch(e2){h(!1),w(a("pair.unreachable",{error:e2 instanceof Error?e2.message:String(e2)}));return}if(h(!1),k.ok){location.replace("/");return}w(a("pair.passwordFailed"))}'),
+     'className:I}),j?t.jsxs(t.Fragment,{children:[t.jsx("label",{className:_,htmlFor:"signin-code",children:a("pair.emailCode")}),t.jsx("input",{id:"signin-code",value:M,onChange:d=>V(d.target.value),placeholder:"12345678",autoComplete:"one-time-code",inputMode:"numeric",spellCheck:!1,className:`${I} font-mono text-[15px] tracking-[0.12em]`}),',
+     'className:I}),t.jsxs(t.Fragment,{children:[t.jsx("label",{className:_,htmlFor:"signin-password",children:a("logins.password")}),t.jsx("input",{id:"signin-password",type:"password",value:M,onChange:d=>V(d.target.value),autoComplete:"current-password",spellCheck:!1,className:I}),'),
     (FRONT,
-     'className:I}),j?t.jsxs(t.Fragment,{children:[t.jsx("label",{className:_,htmlFor:"signin-code",children:a("pair.emailCode")}),t.jsx("input",{id:"signin-code",value:F,onChange:u=>Y(u.target.value),placeholder:"12345678",autoComplete:"one-time-code",inputMode:"numeric",spellCheck:!1,className:`${I} font-mono text-[15px] tracking-[0.12em]`}),',
-     'className:I}),t.jsxs(t.Fragment,{children:[t.jsx("label",{className:_,htmlFor:"signin-password",children:a("logins.password")}),t.jsx("input",{id:"signin-password",type:"password",value:F,onChange:u=>Y(u.target.value),autoComplete:"current-password",spellCheck:!1,className:I}),'),
+     'id:"signin-label",value:p,onChange:d=>m(d.target.value),maxLength:80,className:I})]}):null,S?',
+     'id:"signin-label",value:p,onChange:d=>m(d.target.value),maxLength:80,className:I})]}),S?'),
     (FRONT,
-     'id:"signin-label",value:p,onChange:u=>m(u.target.value),maxLength:80,className:I})]}):null,S?',
-     'id:"signin-label",value:p,onChange:u=>m(u.target.value),maxLength:80,className:I})]}),S?'),
+     'disabled:x||!b.includes("@")||j&&M.replace(/\\D/g,"").length<8,className:oe,children:a(x?j?"pair.signingIn":"pair.sending":j?"pair.signIn":"cloudBuy.signIn.send")',
+     'disabled:x||!b.includes("@")||!M,className:oe,children:a(x?"pair.signingIn":"pair.signIn")'),
     (FRONT,
-     'disabled:x||!b.includes("@")||j&&F.replace(/\\D/g,"").length<8,className:oe,children:a(x?j?"pair.signingIn":"pair.sending":j?"pair.signIn":"cloudBuy.signIn.send")',
-     'disabled:x||!b.includes("@")||!F,className:oe,children:a(x?"pair.signingIn":"pair.signIn")'),
-    (FRONT,
-     ',j?t.jsx("button",{type:"button",onClick:()=>O(!1),className:"mt-3 w-full text-[13px] text-ink-secondary underline",children:a("pair.resend")}):null,t.jsx("button",{type:"button",onClick:()=>Z("code"),className:"mt-3 w-full text-[13px] text-ink-secondary underline",children:a("pair.useCode")})',
+     ',j?t.jsx("button",{type:"button",onClick:()=>O(!1),className:"mt-3 w-full text-[13px] text-ink-secondary underline",children:a("pair.resend")}):null,t.jsx("button",{type:"button",onClick:()=>ee("code"),className:"mt-3 w-full text-[13px] text-ink-secondary underline",children:a("pair.useCode")})',
      ''),
     # --- frontend: pontos de entrada do pareamento somem ---
     (FRONT,
-     'const _=()=>({type:"toggleAppSettings",open:!0,section:"phone",phonePairing:!0});',
-     'const _=()=>({type:"toggleAppSettings",open:!0,section:"devices"});'),
-    (FRONT, 'function ie(){return f=!0,_()}', 'function ie(){return f=!1,_()}'),
+     'const te=()=>({type:"toggleAppSettings",open:!0,section:"phone",phonePairing:!0});',
+     'const te=()=>({type:"toggleAppSettings",open:!0,section:"devices"});'),
     (FRONT,
-     'function la(e,n){return e.kind==="managed"',
-     'function la(e,n){return null;return e.kind==="managed"'),
+     'function Py(e,n){return e.kind==="managed"',
+     'function Py(e,n){return null;return e.kind==="managed"'),
     (FRONT,
      'e.jsx("button",{type:"button",className:"ui-button ui-button-md",onClick:c,children:s("sidebar.menu.connectPhone")}),',
      ''),
-    (FRONT, '...r?["bots","apps","phone"]:[]', '...r?["bots","apps"]:[]'),
-    (FRONT, '...r&&!e.phonePaired?["phone"]:[],', ''),
+    (FRONT, '...e?["bots","apps","phone"]:[]', '...e?["bots","apps"]:[]'),
+    (FRONT, '...e&&!t.phonePaired?["phone"]:[],', ''),
     (FRONT,
      'actions:a&&n.length>0&&e.jsx("button",{type:"button","data-add-group":t,"data-phone-pairing-action":t==="phones"?"":void 0',
      'actions:a&&t!=="phones"&&n.length>0&&e.jsx("button",{type:"button","data-add-group":t,"data-phone-pairing-action":t==="phones"?"":void 0'),
@@ -294,21 +294,21 @@ PATCHES = [
      'a&&e.jsx("button",{type:"button","data-add-empty":t,"data-add-group":t,"data-phone-pairing-action":t==="phones"?"":void 0',
      'a&&t!=="phones"&&e.jsx("button",{type:"button","data-add-empty":t,"data-add-group":t,"data-phone-pairing-action":t==="phones"?"":void 0'),
     (FRONT,
-     '{kind:"phone",title:s("devicesPage.add.phone"),subtitle:s("devicesPage.add.phoneLine",{app:T()}),icon:e.jsx(sa,{size:16})},',
+     '{kind:"phone",title:s("devicesPage.add.phone"),subtitle:s("devicesPage.add.phoneLine",{app:T()}),icon:e.jsx(na,{size:16})},',
      ''),
-    (FRONT, 'Fn()?(tt.current=!0,te("phone",gs)):', '!1?(tt.current=!0,te("phone",gs)):'),
+    (FRONT, 'In()?(tt.current=!0,te("phone",gs)):', '!1?(tt.current=!0,te("phone",gs)):'),
     (FRONT,
      'a&&e.jsx("button",{type:"button",className:"ui-button shrink-0","data-pair-again":"",onClick:a,children:s("remote.devices.pairAgain")})',
      '!1&&e.jsx("button",{type:"button",className:"ui-button shrink-0","data-pair-again":"",onClick:a,children:s("remote.devices.pairAgain")})'),
     (FRONT,
-     'te=l.useCallback((u,N,D=null)=>{J(null),V(null),M({start:u,from:N,keys:Ft(),ask:D})},[])',
-     'te=l.useCallback((u,N,D=null)=>{if(u==="phone")return;J(null),V(null),M({start:u,from:N,keys:Ft(),ask:D})},[])'),
+     'te=l.useCallback((u,N,D=null)=>{J(null),G(null),M({start:u,from:N,keys:Ft(),ask:D})},[])',
+     'te=l.useCallback((u,N,D=null)=>{if(u==="phone")return;J(null),G(null),M({start:u,from:N,keys:Ft(),ask:D})},[])'),
     (FRONT,
      'function $r({initialSession:e=null,initialPairingCodes:t=!0,cloudHome:i=!1,focusRequest:a=0,team:s,teamPhoneBlocked:o=null,simple:u=!1,reveal:d=!0,placeName:y="",forComputer:f=!1,address:c=null}){',
      'function $r({initialSession:e=null,initialPairingCodes:t=!0,cloudHome:i=!1,focusRequest:a=0,team:s,teamPhoneBlocked:o=null,simple:u=!1,reveal:d=!0,placeName:y="",forComputer:f=!1,address:c=null}){return null;'),
     (FRONT,
-     'function ri({c:e,state:t,ask:i=null,codeView:a}){',
-     'function ri({c:e,state:t,ask:i=null,codeView:a}){return null;'),
+     'function ni({c:e,state:t,ask:i=null,codeView:a}){',
+     'function ni({c:e,state:t,ask:i=null,codeView:a}){return null;'),
     # share link guest também é acesso sem login: some
     (FRONT,
      'actions:a&&e.jsx("button",{type:"button","data-share-open":"",onClick:a',
@@ -346,6 +346,39 @@ def apply(files, anchor, replacement):
     return hits
 
 
+def apply_subq_key_entry():
+    """Insere a entrada SubQ na lista de chaves derivando os nomes
+    minificados de mark/target da entrada OpenRouter do mesmo chunk."""
+    pat = re.compile(
+        r'mark:([A-Za-z_$][\w$]*)\("openai-compat","openrouter"\),'
+        r'kind:"key",target:([A-Za-z_$][\w$]*)\("openrouter",')
+    anchor = '{id:"mistral",section:"ai",labelKey:"keys.mistral.label"'
+    hits = 0
+    for path in FRONT:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        m = pat.search(text)
+        if not m or anchor not in text:
+            continue
+        mark_fn, target_fn = m.group(1), m.group(2)
+        entry = (
+            '{id:"subq",section:"ai",labelKey:"keys.subq.label",'
+            'purposeKey:"keys.purpose.subq",name:"SubQ",'
+            'env:["OMB_SUBQ_API_KEY"],words:["subq","savant"],'
+            f'mark:{mark_fn}("openai-compat"),kind:"key",'
+            f'target:{target_fn}("subq",{{slot:"subqApiKey",'
+            'placeholder:"\\u2026",href:"https://console.subq.ai/api-keys",'
+            'test:"subq",analytics:"subq"})},'
+        )
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace(anchor, entry + anchor, 1))
+        CHANGED_FRONT.add(path)
+        hits += 1
+        print(f"ok  x1 entrada SubQ na lista de chaves "
+              f"(mark={mark_fn}, target={target_fn}, derivados do bundle)")
+    return hits
+
+
 def _stem(filename):
     base = filename[:-len(".js")]
     stem, sep, h = base.rpartition("-")
@@ -361,7 +394,14 @@ def rename_changed_chunks():
     muda de conteúdo, então também é renomeado, até fechar o grafo.
     O hash sai do conteúdo com as referências aos chunks renomeados
     trocadas pelo stem (sem hash): determinístico e sem o problema
-    circular de hash depender do nome do vizinho.
+    circular de hash depender do nome do vizinho. Mas isso sozinho
+    faz quem só referencia (sem mudar o próprio conteúdo canônico)
+    ganhar o MESMO nome da build anterior com conteúdo diferente
+    (a referência nova dentro dele) — e com Cache-Control immutable
+    o navegador nunca busca a versão nova, ficando preso na cadeia
+    antiga. Por isso o digest mistura um fingerprint de todos os
+    chunks diretamente patchados: qualquer mudança no patch muda
+    o nome de toda a cascata, igual ao Vite.
     """
     if not CHANGED_FRONT:
         print("rename: nenhum chunk do frontend alterado")
@@ -387,6 +427,14 @@ def rename_changed_chunks():
                 closure.add(referrer)
                 queue.append(referrer)
 
+    # Fingerprint dos chunks diretamente patchados: entra em todo
+    # digest da cascata (ver docstring).
+    fp = hashlib.sha256()
+    for path in sorted(CHANGED_FRONT):
+        fp.update(os.path.basename(path).encode())
+        fp.update(contents[path])
+    fingerprint = fp.digest()
+
     # Nomes novos, sem colidir com nenhum nome existente ou atribuído.
     taken = set(by_name)
     stem_of = {n: _stem(n)[0] for n in closure}
@@ -400,7 +448,8 @@ def rename_changed_chunks():
         salt = 0
         while True:
             digest = hashlib.sha256(
-                canonical + (b"" if not salt else b"#" + str(salt).encode())
+                fingerprint + canonical
+                + (b"" if not salt else b"#" + str(salt).encode())
             ).digest()
             h = base64.urlsafe_b64encode(digest).decode().rstrip("=")[:8]
             candidate = f"{stem}-{h}.js"
@@ -497,8 +546,10 @@ def verify_frontend_integrity():
         return False
     with open(os.path.join(dist, "index.html"), "rb") as f:
         index_hash = hashlib.sha256(f.read()).hexdigest()[:16]
+    with open(os.path.abspath(__file__), "rb") as f:
+        patch_hash = hashlib.sha256(f.read()).hexdigest()[:16]
     stamp = {"patch": "subq+owner-auth", "indexHtmlSha256": index_hash,
-             "assets": len(existing)}
+             "patchSha256": patch_hash, "assets": len(existing)}
     with open(os.path.join(dist, "build-stamp.json"), "w",
               encoding="utf-8") as f:
         json.dump(stamp, f)
@@ -514,6 +565,10 @@ def main():
         print(f"{'ok ' if hits else 'FALHOU'} x{hits} {anchor[:70]}")
         if not hits:
             failed.append(anchor)
+    if not apply_subq_key_entry():
+        print("FALHOU entrada SubQ na lista de chaves "
+              "(mark/target do OpenRouter não encontrados)")
+        failed.append("subq-key-entry")
     for anchor, replacement in I18N:
         hits = apply(FRONT, anchor, replacement)
         print(f"{'ok ' if hits else 'FALHOU'} x{hits} i18n {anchor[:50]}")
