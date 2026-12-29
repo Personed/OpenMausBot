@@ -428,9 +428,7 @@ function PdfPage({ pdf, number, scale, size, onSize, near, matches, current }: {
     const target = canvas.current;
     target.width = Math.floor(viewport.width * ratio);
     target.height = Math.floor(viewport.height * ratio);
-    const context = target.getContext("2d");
-    if (!context) return;
-    let render: RenderTask | null = page.render({ canvasContext: context, viewport, transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0] });
+    let render: RenderTask | null = page.render({ canvas: target, viewport, transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0] });
     render.promise.catch((error: unknown) => {
       if (!(error instanceof Error && error.name === "RenderingCancelledException")) setBroken(true);
     }).finally(() => { render = null; });
@@ -473,7 +471,8 @@ function PdfPage({ pdf, number, scale, size, onSize, near, matches, current }: {
       }}>{t("chat.retry")}</button>
     </div>}
     {viewport && links.map((link, index) => {
-      const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(link.rect);
+      const [x1, y1] = viewport.convertToViewportPoint(link.rect[0], link.rect[1]);
+      const [x2, y2] = viewport.convertToViewportPoint(link.rect[2], link.rect[3]);
       return <a key={index} href={link.url} target="_blank" rel="noreferrer noopener" title={link.url} aria-label={link.url}
         className="absolute z-[2] hover:bg-accent/15" style={{ left: Math.min(x1!, x2!), top: Math.min(y1!, y2!), width: Math.abs(x2! - x1!), height: Math.abs(y2! - y1!) }} />;
     })}
