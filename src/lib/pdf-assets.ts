@@ -1,4 +1,4 @@
-// pdf.js 4.10 asks for a character map by name (for Japanese, Chinese and Korean text) and for a standard font by
+// pdf.js asks for a character map by name (for Japanese, Chinese and Korean text) and for a standard font by
 // file name (for PDFs that use the 14 base fonts without embedding them). Both ship inside pdfjs-dist; the build emits
 // each as its own asset, so the viewer reads them from the app and never from the network.
 import { serverFetch } from "./relay-server";
@@ -23,17 +23,17 @@ async function readBundled(urls: Map<string, string>, name: string): Promise<Uin
   return new Uint8Array(await response.arrayBuffer());
 }
 
-// pdf.js calls each factory's `fetch`; written as a field, so the bare-fetch guard (relay-server-callers.test.ts)
+// pdf.js calls the factory's `fetch`; written as a field, so the bare-fetch guard (relay-server-callers.test.ts)
 // does not read the method as a call to the global.
-/** pdf.js `CMapReaderFactory`: the packed character maps bundled with the app. */
-export class BundledCMapReader {
-  fetch = async ({ name }: { name: string }): Promise<{ cMapData: Uint8Array; isCompressed: boolean }> =>
-    ({ cMapData: await readBundled(cMapUrls, `${name}.bcmap`), isCompressed: true });
-}
+const bundledBinaryData: Record<string, Map<string, string>> = { cMapUrl: cMapUrls, standardFontDataUrl: standardFontUrls };
 
-/** pdf.js `StandardFontDataFactory`: the standard fonts bundled with the app. */
-export class BundledStandardFonts {
-  fetch = ({ filename }: { filename: string }): Promise<Uint8Array> => readBundled(standardFontUrls, filename);
+/** pdf.js `BinaryDataFactory`: the character maps and standard fonts bundled with the app. */
+export class BundledBinaryData {
+  fetch = async ({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> => {
+    const urls = bundledBinaryData[kind];
+    if (!urls) throw new Error(`pdf.js asked for a kind of file the app does not ship: ${kind}`);
+    return readBundled(urls, filename);
+  };
 }
 
 export const bundledPdfAssetCounts = { cMaps: cMapUrls.size, standardFonts: standardFontUrls.size, licenses: Object.keys(licenses).length };

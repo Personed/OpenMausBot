@@ -5,7 +5,7 @@ import { GlobalWorkerOptions, getDocument, TextLayer, type PDFDocumentLoadingTas
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { BundledCMapReader, BundledStandardFonts } from "@/lib/pdf-assets";
+import { BundledBinaryData } from "@/lib/pdf-assets";
 import { findInPage, fitToWidth, foldCase, pageAt, pageLinks, pagesInView, pageTops, usablePageSize, type PdfMatch } from "@/lib/pdf-view";
 import { previewHeight } from "../HtmlFilePreview";
 import "./pdf-viewer.css";
@@ -73,8 +73,8 @@ function DrawnPdf({ data, fill = false, onSelectionChange, onFailed }: ViewerPro
       try {
         const bytes = new Uint8Array(await data.arrayBuffer());
         if (cancelled) return;
-        // Security: pdf.js never compiles code from the file, and no scripting sandbox is loaded, so the PDF's own scripts never run.
-        loading = getDocument({ data: bytes, isEvalSupported: false, enableXfa: false, CMapReaderFactory: BundledCMapReader, StandardFontDataFactory: BundledStandardFonts });
+        // Security: no scripting sandbox is loaded, so the PDF's own scripts never run, and bundled cmaps and fonts are read only from the app's own files, never the network.
+        loading = getDocument({ data: bytes, enableXfa: false, useWorkerFetch: false, BinaryDataFactory: BundledBinaryData });
         const loaded = await loading.promise;
         const first = await loaded.getPage(1);
         const viewport = first.getViewport({ scale: 1 });
