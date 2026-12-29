@@ -1,0 +1,106 @@
+name: tmp duckdb node-api bump
+
+on:
+  push:
+    branches: [chore/duckdb-node-api-2]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tmp-duckdb-node-api-2
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: chore/duckdb-node-api-2
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Fix the page query, bump @duckdb/node-api and resolve the lockfile
+        run: |
+          set -euo pipefail
+          OLD=1.5.6-r.1
+          NEW=2.0.1-r.2
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("server/data/engine.ts")
+          s = p.read_text()
+          old = """        const prepared = await preparePageQuery(open.binding, conn, sql, params);
+                    const result = await prepared.stream();
+                    const rows: Cell[][] = [];
+                    for (let chunk = await result.fetchChunk(); chunk && chunk.rowCount > 0 && rows.length <= options.maxRows; chunk = await result.fetchChunk()) {
+                      rows.push(...this.cells(open.binding, chunk));
+                    }
+                    const kept = rows.slice(0, options.maxRows);
+                    return { columns: this.resultColumns(result), rows: kept, rowCount: kept.length, truncated: rows.length > options.maxRows, elapsedMs: Math.round(performance.now() - started) };
+            """
+          new = """        const prepared = await preparePageQuery(open.binding, conn, sql, params);
+                    const result = await prepared.stream();
+                    try {
+                      const rows: Cell[][] = [];
+                      for (let chunk = await result.fetchChunk(); chunk && chunk.rowCount > 0 && rows.length <= options.maxRows; chunk = await result.fetchChunk()) {
+                        rows.push(...this.cells(open.binding, chunk));
+                      }
+                      const kept = rows.slice(0, options.maxRows);
+                      return { columns: this.resultColumns(result), rows: kept, rowCount: kept.length, truncated: rows.length > options.maxRows, elapsedMs: Math.round(performance.now() - started) };
+                    } finally {
+                      // DuckDB 2.0 blocks a connection whose streaming result was not read to the end: close it before the ROLLBACK.
+                      result.closeSync();
+                    }
+            """
+          if old in s:
+              p.write_text(s.replace(old, new, 1))
+          elif new not in s:
+              raise SystemExit("engine.ts patch did not apply")
+          PY
+          if grep -q "\"@duckdb/node-api\": \"$OLD\"" package.json; then
+            sed -i "s/\"@duckdb\/node-api\": \"$OLD\"/\"@duckdb\/node-api\": \"$NEW\"/" package.json
+          fi
+          grep -q "\"@duckdb/node-api\": \"$NEW\"" package.json
+          grep -n '"@duckdb/node-api"' package.json
+          pnpm install --no-frozen-lockfile
+          git config user.name omb-ci
+          git config user.email omb-ci@users.noreply.github.com
+          if ! git diff --quiet -- server/data/engine.ts; then
+            git add server/data/engine.ts
+            git commit -m "fix(data): close the page query's streaming result before the rollback"
+          fi
+          if ! git diff --quiet -- package.json pnpm-lock.yaml; then
+            git add package.json pnpm-lock.yaml
+            git commit -m "chore(deps): @duckdb/node-api $OLD -> $NEW"
+          fi
+          if [ "$(git rev-list --count origin/chore/duckdb-node-api-2..HEAD)" -gt 0 ]; then
+            git push origin HEAD:chore/duckdb-node-api-2
+          fi
+          git log --oneline -4
+
+      - name: Report the resolved version and the linux-x64 binding
+        run: |
+          set -euo pipefail
+          echo "package.json spec: $(node -p "require('./package.json').dependencies['@duckdb/node-api']")"
+          pnpm ls @duckdb/node-api --depth 0
+          grep -n "@duckdb/node-api@2.0.1-r.2\|@duckdb/node-bindings@2.0.1-r.2\|@duckdb/node-bindings-linux-x64@2.0.1-r.2" pnpm-lock.yaml
+          node --input-type=module -e "import { version } from '@duckdb/node-api'; console.log('version():', version())"
+      - name: Frozen install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Build
+        run: pnpm build
+      - name: Build server
+        run: pnpm build:server
+      - name: DuckDB/data tests
+        env:
+          OMB_VITEST_WORKERS: "2"
+        run: pnpm exec vitest run server/data src/components/data server/workspace-backup-databases.test.ts server/routes/bot-page-rpc.test.ts server/folder-pages.e2e.test.ts server/team-phone-data.e2e.test.ts server/cloud-onepassword.e2e.test.ts scripts/prepare-duckdb.test.mjs scripts/packaged-native-modules.test.mjs scripts/after-pack.test.mjs --reporter=default --reporter=github-actions
