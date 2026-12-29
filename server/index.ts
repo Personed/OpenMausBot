@@ -175,7 +175,6 @@ import {
   captureQuietMs,
   roomMemoryCaptureEnabled,
   tidyHour,
-  dreamIdleMinutes,
   sharedComputersEnabled, ownerLendingEnabled,
   builtInBrowserEnabled,
   persistableInstanceConfigs,
@@ -5012,25 +5011,6 @@ const memoryUpkeep = createMemoryUpkeep({
   ...(lendingMemory ? { writing: <T>(botId: string, write: () => T): Promise<T> => lendingMemory.trustedWriteLater(botId, write) } : {}),
   conversations: (botId, since) => CLOUD_TEAM ? [] : dreamConversations(store, teamHost.baseBotId(botId), since, (threadId) => !routines?.runForThread(threadId) && !threadScoped(teamHost.baseBotId(botId), threadId) && (!CLOUD_PERSONAL || cloudOwnerOnlyThread(threadId)), CLOUD_PERSONAL ? (sender) => cloudProvenOwnerPerson(sender?.id) : undefined),
   quietMs: () => captureQuietMs(cfg), tidyHour: () => tidyHour(cfg), dreamer: () => proactive.dreamer(),
-  idleMinutes: () => dreamIdleMinutes(cfg),
-  lastActivity: (botId) => {
-    // The newest message in the bot's threads and rooms: when it last said or did something, not when it was asked.
-    // Unknown (a bot that never ran anything) stays undefined and is never treated as idle.
-    const id = teamHost.baseBotId(botId);
-    let last: number | undefined;
-    const seen = (threadId: string) => {
-      try {
-        for (const message of store.messagesFor(threadId)) last = Math.max(last ?? 0, message.at);
-      } catch { /* a thread that no longer exists has no activity */ }
-    };
-    for (const task of store.tasks(id)) if (task.archivedAt === undefined) seen(task.threadId);
-    for (const group of store.groups) {
-      if (!group.memberIds?.includes(id)) continue;
-      seen(group.threadId);
-      for (const task of group.tasks ?? []) seen(task.threadId);
-    }
-    return last;
-  },
   log: (line) => console.log(line), skillTexts: (botId) => personRuleSkillTexts(teamHost.baseBotId(botId)),
 });
 
