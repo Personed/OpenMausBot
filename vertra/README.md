@@ -33,24 +33,52 @@ rodando na Vertra com os 4096 MB todos do plano Pro 4.
 | Variável | Valor |
 |---|---|
 | `OMB_PUBLIC_URL` | `https://<app>.sp1.vertraweb.app` |
-| `OMB_PAIR_ON_BOOT` | `1` até parear os navegadores, depois `0` |
+| `OMB_OWNER_EMAIL` | e-mail do único usuário |
+| `OMB_OWNER_PASSWORD_HASH` | hash scrypt da senha (gerar abaixo; nunca a senha em claro) |
 
 O resto o entrypoint define: `OMB_LAN=1` (aceita o proxy interno da
 Vertra, IP privado), `OMB_PORT=$PORT`, dirs de estado e do DuckDB.
 Chave do OpenRouter e logins de Codex/Claude/GitHub entram pela própria
-UI (Settings), nunca por variável nem pelo chat.
+UI (Settings), nunca por variável nem pelo chat. Exceção: a senha do
+dono, só como hash gerado fora da Vertra.
 
-## Parear o primeiro navegador
+## Login (single-user, sem pareamento)
 
-Sem terminal na Vertra, o entrypoint imprime o código de pareamento nos
-logs da app a cada boot (uso único, 10 min), enquanto
-`OMB_PAIR_ON_BOOT` não for `0`. Abrir o link `.../pair#code=...` dos
-logs, parear, e depois definir `OMB_PAIR_ON_BOOT=0` e reiniciar.
+Pareamento foi removido de vez (rotas de código/OTP respondem 404, tela
+só e-mail/senha). Um usuário só, definido pelas variáveis acima; cada
+dispositivo que loga ganha sessão própria e independente (30 dias,
+renova no uso, revogável em Configurações → Dispositivos), e o estado
+(conversas, bots) é do servidor: começar no PC e continuar no celular
+é só logar nos dois. Sem cadastro e sem reset por e-mail: esqueceu a
+senha, gera hash novo, troca a variável e reinicia. Sessões existentes
+não caem ao trocar o hash — revogar na tela de Dispositivos se for o
+caso. Rate limit: 5 falhas em 15 min travam o login daquela fonte por
+15 min (teto global 50/15 min).
+
+Gerar o hash localmente (senha não passa por histórico nem chat; Fish):
+
+```fish
+read -s -P "Senha: " PW; echo
+printf %s $PW | node -e '
+const c = require("crypto"), fs = require("fs");
+const pw = fs.readFileSync(0, "utf8");
+const salt = c.randomBytes(16);
+const hash = c.scryptSync(pw, salt, 64, { N: 65536, r: 8, p: 1, maxmem: 256*1024*1024 });
+console.log(`scrypt$65536$8$1$${salt.toString("base64url")}$${hash.toString("base64url")}`)'
+set -e PW
+```
+
+Definir `OMB_OWNER_EMAIL` e `OMB_OWNER_PASSWORD_HASH` nas variáveis da
+app **antes** de atualizar a imagem: sem elas o entrypoint para o boot
+com erro nomeado (não sobe app sem login). `OMB_PAIR_ON_BOOT` não é
+mais usado; remover das variáveis.
 
 ## Atualizar
 
 Rota oficial (atual):
 
+0. Variáveis de login definidas na app (acima), senão a versão nova
+   não sobe.
 1. Conferir a tag nova no GHCR e o digest dela
    (`ghcr.io/milind-soni/openmausbot`, tags `vX.Y.Z`; não usar `latest`
    solto).
@@ -88,7 +116,8 @@ imagem.
   instâncias do fleet do servidor (`API_KEY_FLEET`), não o catálogo de
   presets (`server/model-catalog`, tree-shaken na v0.1.223) — preset
   sozinho não aparece. A ponte atual é `vertra/patch-subq.py`, rodado
-  no build do ZIP: injeta SubQ como key kind completo no bundle
+  no build do ZIP: injeta o login do dono (acima) e SubQ como key
+  kind completo no bundle
   (fleet `subq` driver openai-compat → `https://api.subq.ai/v1`,
   `cfg.subq.key`, env `OMB_SUBQ_API_KEY`, campo de chave na UI,
   i18n pt-BR/en). Âncora que não casa quebra o build. Quando o
