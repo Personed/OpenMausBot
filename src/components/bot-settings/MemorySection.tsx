@@ -434,6 +434,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
         onTidy={() => void tidyNow()}
         rooms={placed ? undefined : { enabled: learnFromRooms, saving: roomsSaving, error: roomsError, onToggle: () => void toggleRooms() }}
         aboutMe={advanced ? { enabled: bot.memoryLearnAboutMe !== false, onToggle: () => dispatch({ type: "updateBot", botId: bot.id, patch: { memoryLearnAboutMe: bot.memoryLearnAboutMe === false } }) } : undefined}
+        dreaming={{ enabled: bot.memoryDreaming === true, onToggle: () => dispatch({ type: "updateBot", botId: bot.id, patch: { memoryDreaming: bot.memoryDreaming !== true } }) }}
         model={active && bot.memoryUpkeep !== false
           ? <MemoryModelSetting key={bot.id} bot={bot} upkeep={upkeep} className="mt-3 border-t border-hairline/40" /> : undefined}
       />}
@@ -565,6 +566,7 @@ export function MemoryUpkeepCard({
   onTidy,
   rooms,
   aboutMe,
+  dreaming,
   model,
 }: {
   enabled: boolean;
@@ -574,6 +576,7 @@ export function MemoryUpkeepCard({
   onTidy: () => void;
   rooms?: { enabled: boolean; saving: boolean; error: string; onToggle: () => void };
   aboutMe?: { enabled: boolean; onToggle: () => void };
+  dreaming?: { enabled: boolean; onToggle: () => void };
   model?: ReactNode;
 }) {
   return (
@@ -612,6 +615,15 @@ export function MemoryUpkeepCard({
             <p className="mt-0.5 text-[13px] leading-relaxed text-ink-secondary">{t("memory.learnAboutMe.subtitle")}</p>
           </div>
           <Switch checked={aboutMe.enabled} aria-label={t("memory.learnAboutMe.title")} onClick={aboutMe.onToggle} />
+        </div>
+      )}
+      {enabled && dreaming && (
+        <div className="mt-3 flex items-start justify-between gap-3 border-t border-hairline/40 pt-3">
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium text-ink">{t("memory.dreaming.title")}</div>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-ink-secondary">{t("memory.dreaming.subtitle")}</p>
+          </div>
+          <Switch checked={dreaming.enabled} aria-label={t("memory.dreaming.title")} onClick={dreaming.onToggle} />
         </div>
       )}
       {enabled && status && !status.modelSteps && (

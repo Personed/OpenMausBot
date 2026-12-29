@@ -12,6 +12,7 @@ import { mergeTopicText } from "./memory-topics.ts";
 import { isForgotten } from "./profile-learned.ts";
 import { applyMoves, MAX_MOVES, organizeCandidates, organizePrompt, parseMoves } from "./memory-organize.ts";
 import { recordMemoryChange } from "./memory-journal.ts";
+import { redactSecretsInText } from "./redact.ts";
 import { applyTidy, contradictionCandidates, contradictionPrompt, parseContradictions, planChanges, planTidy, type Contradiction } from "./memory-tidy.ts";
 import type { SideJobTextOptions } from "./side-jobs.ts";
 import { appendMemoryArchive, ARCHIVE_TOPIC, ensureWorkspace, listMemoryTopics, memoryDate, memoryEntry, memoryTopicIndex, readMemoryText, updateMemory, workspaceDir, writeMemoryFile, writeMemoryTopic } from "./workspace.ts";
@@ -45,6 +46,13 @@ export interface UpkeepBot {
   memoryUpkeep?: boolean;
   memoryEnabled?: boolean;
   memoryLearnAboutMe?: boolean;
+  /** Opt-in only: absent or false means this bot never dreams, idle or nightly. */
+  memoryDreaming?: boolean;
+}
+
+/** Dreaming is opt-in per bot; upkeep alone never spends a dream call. */
+export function dreamingEnabled(bot: Pick<UpkeepBot, "memoryDreaming"> | undefined): boolean {
+  return bot?.memoryDreaming === true;
 }
 
 /** Whether what this bot's capture and dream learn about the person is added to About me. */
@@ -69,7 +77,7 @@ export interface UpkeepDeps {
   restoreTurn?: (botId: string, threadId: string, turnId: string) => CaptureTurn | null;
   /** The person's chats with a bot since a time, for a dream; without it a bot cannot dream. */
   conversations?: (botId: string, since: number) => DreamConversation[];
-  /** The one bot that dreams tonight, if any: its ideas go into the person's brief. */
+  /** The brief's owner, if any: its nightly dream goes first and its ideas go into the brief. Every opt-in bot dreams. */
   dreamer?: () => string | undefined;
   quietMs: () => number;
   tidyHour: () => number;
@@ -805,23 +813,57 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     record(botId, { lastDream: dream, ...(slot === "nightly" ? { lastNightlyDream: dream.at } : {}), ...extra });
   }
 
+  /** Append one cycle to the bot's DREAMS.md diary: the audit trail of what a dream read, kept and rejected.
+   * The diary never feeds memory back; only the dream's own writes do. Capped so it cannot grow without bound. */
+  function appendDreamDiary(botId: string, slot: DreamSlot | undefined, dream: DreamReport, rejected = 0): void {
+    try {
+      ensureWorkspace(botId);
+      const path = join(workspaceDir(botId), "DREAMS.md");
+      const before = readRaw(botId, "DREAMS.md") ?? "# Dreams\n";
+      const lines = [
+        "",
+        `## ${memoryDate(new Date(dream.at))} · ${slot ?? "manual"} · ${dream.conversations} conversation(s)`,
+        ...dream.learned.map((item) => `- learned (${item.where}): ${item.text}`),
+        ...dream.outdated.map((item) => `- outdated: ~~${item.was}~~ -> ${item.now}`),
+        ...dream.ideas.map((idea) => `- idea: ${idea}`),
+        ...(rejected ? [`- rejected by the gates: ${rejected}`] : []),
+        ...(dream.aboutMe ? [`- about me: ${dream.aboutMe}`] : []),
+        ...(dream.note ? [`- note: ${dream.note}`] : []),
+        "",
+      ];
+      let text = before.replace(/\n*$/, "\n") + lines.join("\n");
+      const MAX_DIARY_BYTES = 64 * 1024;
+      if (Buffer.byteLength(text, "utf8") > MAX_DIARY_BYTES) {
+        const cut = text.indexOf("\n## ", text.length - MAX_DIARY_BYTES);
+        text = "# Dreams\n" + (cut >= 0 ? text.slice(cut + 1) : text.slice(-MAX_DIARY_BYTES));
+      }
+      writeFileAtomic(path, redactSecretsInText(text, botId), { mode: 0o600 });
+      recordMemoryChange(botId, { path: "DREAMS.md", actor: "upkeep", via: "dream", before: before === "# Dreams\n" ? null : before, after: readRaw(botId, "DREAMS.md") });
+    } catch (error) {
+      log(`memory upkeep: could not write the dream diary for ${botId}: ${(error as Error).message}`);
+    }
+  }
+
   async function runDream(botId: string, slot?: DreamSlot): Promise<DreamReport> {
     const started = generation;
     const bot = deps.bot(botId);
     const at = now().getTime();
     const report = (note: string, conversations = 0): DreamReport => ({ at, conversations, learned: [], outdated: [], ideas: [], aboutMe: 0, note });
     if (cancelled(started) || !upkeepEnabled(bot)) return report("Memory upkeep is off or paused, so nothing was read.");
+    if (!dreamingEnabled(bot)) return report("Dreaming is off for this bot; turn it on in its memory settings.");
     if (!deps.conversations) return report("Dreaming is not available here.");
     const engine = deps.engine(botId);
     if (!engine?.generateText) {
       const off = report(NO_DREAM_ENGINE);
       recordDream(botId, slot, off);
+      appendDreamDiary(botId, slot, off);
       return off;
     }
     const conversations = deps.conversations(botId, dreamSince(botId, at));
     if (conversations.length < DREAM_MIN_CONVERSATIONS) {
       const few = report(`A dream needs at least ${DREAM_MIN_CONVERSATIONS} chats where you wrote since the last one; there ${conversations.length === 1 ? "is 1" : `are ${conversations.length}`}.`, conversations.length);
       recordDream(botId, slot, few);
+      appendDreamDiary(botId, slot, few);
       return few;
     }
     ensureWorkspace(botId);
@@ -829,16 +871,18 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     const first = readRaw(botId, "MEMORY.md") ?? "";
     const notebook = contradictionCandidates(first, today);
     const answer = await ask(botId, engine, dreamPrompt({ botName: bot.name, today, conversations, notebook, topics: memoryTopicIndex(botId) }), DREAM_TIMEOUT_MS);
-    if (cancelled(started) || !upkeepEnabled(deps.bot(botId))) return report("Memory upkeep was stopped, switched off or paused during the dream; no changes were made.", conversations.length);
+    if (cancelled(started) || !upkeepEnabled(deps.bot(botId)) || !dreamingEnabled(deps.bot(botId))) return report("Memory upkeep was stopped, switched off or paused during the dream; no changes were made.", conversations.length);
     // A turn that started while the model was thinking owns the notes now: a second writer would race MEMORY.md.
     const taken = () => deps.busy(botId) || (deps.lastActivity?.(botId) ?? 0) > at;
     if (taken()) return report("The bot got a turn while dreaming, so nothing was written.", conversations.length);
     if (answer === null) {
       const late = report("The dream did not answer in time.", conversations.length);
       recordDream(botId, slot, late);
+      appendDreamDiary(botId, slot, late);
       return late;
     }
     const dreamt = parseDream(answer, conversations.length, notebook.length);
+    const proposed = dreamt.learned.length + dreamt.outdated.length;
     const skillTexts = deps.skillTexts?.(botId) ?? [];
     dreamt.learned = dreamt.learned.filter((item) => checkDreamFacts(item.text, item.from, item.evidence, conversations) && !isForgotten(item.text) && !heldBySkill([...item.evidence ?? [], item.text], skillTexts));
     dreamt.outdated = dreamt.outdated.filter((item) => checkDreamFacts(item.now, item.from, item.evidence, conversations) && !isForgotten(item.now));
@@ -881,6 +925,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
       ...(written.stale ? { note: "The notes changed during the dream, so outdated notes wait for the next one." } : {}),
     };
     recordDream(botId, slot, done, { dreamedTo: at });
+    appendDreamDiary(botId, slot, done, Math.max(0, proposed - done.learned.length - done.outdated.length));
     log(`memory upkeep: ${bot.name} (${botId}) dreamt over ${conversations.length} chats — ${done.learned.length} learned, ${done.outdated.length} updated, ${done.ideas.length} idea(s), ${aboutMe} for About me`);
     return done;
   }
@@ -897,6 +942,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
   }
 
   function dreamDue(botId: string): DreamSlot | null {
+    if (!dreamingEnabled(deps.bot(botId))) return null;
     const current = now();
     const saved = loaded().bots[botId];
     if (!deps.conversations) return null;
@@ -905,8 +951,8 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     // Watermark: only chats written since the last dream (answered or not) justify another one; no new material, no dream.
     const since = Math.max(dreamSince(botId, current.getTime()), last ?? 0);
     if (deps.conversations(botId, since).length < DREAM_MIN_CONVERSATIONS) return null;
-    // The owner's night slot is its own quota: an idle dream earlier today must not use it up.
-    if (deps.dreamer?.() === botId && current.getHours() >= deps.tidyHour()) {
+    // The night slot is its own quota for every opt-in bot: an idle dream earlier today must not use it up.
+    if (current.getHours() >= deps.tidyHour()) {
       const nightly = saved?.lastNightlyDream;
       if (nightly === undefined || memoryDate(new Date(nightly)) < memoryDate(current)) return "nightly";
     }
@@ -957,7 +1003,8 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
           }
         }
         // The owner's night slot goes first; at most DREAMS_PER_TICK dreams start, so N idle bots do not fire at once.
-        dueDreams.sort((a, b) => Number(b.slot === "nightly") - Number(a.slot === "nightly"));
+        dueDreams.sort((a, b) => Number(b.slot === "nightly") - Number(a.slot === "nightly")
+          || Number(deps.dreamer?.() === b.bot.id) - Number(deps.dreamer?.() === a.bot.id));
         for (const { bot, slot } of dueDreams.slice(0, DREAMS_PER_TICK)) {
           if (cancelled(started)) return;
           try {

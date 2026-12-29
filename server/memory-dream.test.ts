@@ -223,7 +223,7 @@ describe("the dream prompt and its answer", () => {
 });
 
 describe("dreaming in the upkeep loop", () => {
-  const BOT: UpkeepBot = { id: "bot-dream-test", name: "Scout", memoryUpkeep: true };
+  const BOT: UpkeepBot = { id: "bot-dream-test", name: "Scout", memoryUpkeep: true, memoryDreaming: true };
   let answers: string[];
   let prompts: string[];
   let engine: UpkeepEngine | null;
@@ -275,6 +275,7 @@ describe("dreaming in the upkeep loop", () => {
     sinces = [];
     aboutMeAdded = [];
     BOT.memoryUpkeep = true;
+    BOT.memoryDreaming = true;
     BOT.memoryLearnAboutMe = undefined;
     clock = new Date(2026, 9, 22, 10, 0);
     chats = [
@@ -395,6 +396,7 @@ describe("dreaming in the upkeep loop", () => {
     BOT.memoryUpkeep = false;
     expect((await upkeep().dream(BOT.id)).note).toContain("off or paused");
     BOT.memoryUpkeep = true;
+    BOT.memoryDreaming = true;
     expect((await upkeep(false).dream(BOT.id)).note).toContain("not available");
     engine = {};
     expect((await upkeep().dream(BOT.id)).note).toBe(NO_DREAM_ENGINE);
@@ -665,8 +667,8 @@ describe("dreaming in the upkeep loop", () => {
 
   it("starts at most one dream per tick and lets the owner's night slot go first", async () => {
     const bots: UpkeepBot[] = [
-      { id: "bot-a", name: "Alpha", memoryUpkeep: true },
-      { id: "bot-b", name: "Beta", memoryUpkeep: true },
+      { id: "bot-a", name: "Alpha", memoryUpkeep: true, memoryDreaming: true },
+      { id: "bot-b", name: "Beta", memoryUpkeep: true, memoryDreaming: true },
     ];
     const seen: string[] = [];
     const loop = createMemoryUpkeep({
@@ -700,8 +702,8 @@ describe("dreaming in the upkeep loop", () => {
 
   it("keeps a failing idle bot from taking every tick's dream slot", async () => {
     const bots: UpkeepBot[] = [
-      { id: "bot-a", name: "Alpha", memoryUpkeep: true },
-      { id: "bot-b", name: "Beta", memoryUpkeep: true },
+      { id: "bot-a", name: "Alpha", memoryUpkeep: true, memoryDreaming: true },
+      { id: "bot-b", name: "Beta", memoryUpkeep: true, memoryDreaming: true },
     ];
     const seen: string[] = [];
     let failA = true;
@@ -753,5 +755,40 @@ describe("dreaming in the upkeep loop", () => {
     expect(loop.ideas(BOT.id)).toEqual({ ideas: ["Make the Friday report a routine"], conversations: 2 });
     clock = new Date(clock.getTime() + 25 * 60 * 60_000);
     expect(loop.ideas(BOT.id)).toEqual({ ideas: [], conversations: 0 });
+  });
+
+  it("never dreams for a bot that did not opt in, idle or nightly or by hand", async () => {
+    BOT.memoryDreaming = undefined;
+    idleMinutes = 30;
+    lastActivityAt = clock.getTime() - 4 * 60 * 60_000;
+    dreamer = BOT.id;
+    clock = new Date(2026, 9, 22, 3, 30);
+    const loop = upkeep();
+    await loop.tick();
+    expect(prompts).toHaveLength(0);
+    const report = await loop.dream(BOT.id);
+    expect(report.note).toContain("Dreaming is off for this bot");
+    expect(prompts).toHaveLength(0);
+  });
+
+  it("logs every cycle in the bot's DREAMS.md diary, including what the gates rejected", async () => {
+    chats[0]!.lines[0]!.text = "I want drafts under 100 words.";
+    chats[1]!.lines[0]!.text = "Again, drafts under 100 words.";
+    const evidence = chats.map((chat) => chat.lines[0]!.text);
+    answers.push(JSON.stringify({
+      learned: [
+        { text: "The person wants drafts under 100 words", from: [1, 2], evidence, confidence: 0.9 },
+        { text: "The person lives in Atlantis", from: [1, 2], evidence, confidence: 0.9 },
+      ],
+      ideas: [{ text: "Keep a short-draft checklist as a skill", from: [1, 2] }],
+    }));
+    await upkeep().dream(BOT.id);
+    const diary = readFileSync(join(workspaceDir(BOT.id), "DREAMS.md"), "utf8");
+    expect(diary).toContain("# Dreams");
+    expect(diary).toContain("manual · 2 conversation(s)");
+    expect(diary).toContain("- learned (MEMORY.md): The person wants drafts under 100 words");
+    expect(diary).toContain("- idea: Keep a short-draft checklist as a skill");
+    expect(diary).toContain("- rejected by the gates: 1");
+    expect(diary).not.toContain("Atlantis");
   });
 });

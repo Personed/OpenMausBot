@@ -390,6 +390,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   memoryUpkeep?: boolean;
   /** When false, capture and the dream add nothing to About me; the bot's own notes are kept and tidied as before. On unless false. */
   memoryLearnAboutMe?: boolean;
+  /** Opt-in: this bot dreams (cross-chat memory consolidation) on idle/nightly slots. Absent or false never dreams. */
+  memoryDreaming?: boolean;
   /** The model memory upkeep uses on this bot's OpenRouter connection; absent uses the connection's automatic pick. */
   memoryModel?: { instanceId: string; model: string };
   /** Prompt-cache keep-warm for this bot's Claude threads: true or false overrides the workspace setting; absent follows it. */

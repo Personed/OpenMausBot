@@ -463,6 +463,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         if (typeof body.memoryLearnAboutMe !== "boolean") return json(res, 400, { error: "memoryLearnAboutMe must be true or false" });
         patch.memoryLearnAboutMe = body.memoryLearnAboutMe;
       }
+      if (body.memoryDreaming !== undefined) {
+        if (typeof body.memoryDreaming !== "boolean") return json(res, 400, { error: "memoryDreaming must be true or false" });
+        patch.memoryDreaming = body.memoryDreaming;
+      }
       let memoryModel: MemoryModelSelection | undefined;
       if (body.memoryModel !== undefined) {
         const parsed = z.object({
