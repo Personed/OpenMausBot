@@ -126,6 +126,8 @@ interface UpkeepState {
     lastDream?: DreamReport;
     /** The last dream the owner's nightly slot ran, kept apart from idle dreams so one never uses up the other. */
     lastNightlyDream?: number;
+    /** When the last dream of this bot threw before writing its report; the bot waits out the backoff before trying again. */
+    dreamFailedAt?: number;
     lastModel?: MemoryModelRun;
     /** The last time a dream's model call answered: the next dream reads the chats after it. */
     dreamedTo?: number;
@@ -140,6 +142,9 @@ const DREAM_IDLE_MIN_GAP_MS = 12 * 60 * 60_000;
 
 /** Dreams one tick may start: a fleet of idle bots spreads over ticks instead of spending model calls all at once. */
 const DREAMS_PER_TICK = 1;
+
+/** A dream that threw without a report leaves its bot behind this cooldown, so it cannot take every tick's slot. */
+const DREAM_FAILURE_BACKOFF_MS = 60 * 60_000;
 
 const MAX_CORE = 500;
 
@@ -895,6 +900,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     const current = now();
     const saved = loaded().bots[botId];
     if (!deps.conversations) return null;
+    if (saved?.dreamFailedAt !== undefined && current.getTime() - saved.dreamFailedAt < DREAM_FAILURE_BACKOFF_MS) return null;
     const last = saved?.lastDream?.at;
     // Watermark: only chats written since the last dream (answered or not) justify another one; no new material, no dream.
     const since = Math.max(dreamSince(botId, current.getTime()), last ?? 0);
@@ -957,6 +963,8 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
           try {
             await dream(bot.id, slot);
           } catch (error) {
+            // Without a report the bot would stay first in line every tick and starve the rest of the fleet.
+            record(bot.id, { dreamFailedAt: now().getTime() });
             log(`memory upkeep: dream failed for ${bot.id}: ${(error as Error).message}`);
           }
         }

@@ -698,6 +698,53 @@ describe("dreaming in the upkeep loop", () => {
     expect(seen).toHaveLength(2);
   });
 
+  it("keeps a failing idle bot from taking every tick's dream slot", async () => {
+    const bots: UpkeepBot[] = [
+      { id: "bot-a", name: "Alpha", memoryUpkeep: true },
+      { id: "bot-b", name: "Beta", memoryUpkeep: true },
+    ];
+    const seen: string[] = [];
+    let failA = true;
+    const loop = createMemoryUpkeep({
+      bots: () => bots,
+      bot: (id) => bots.find((bot) => bot.id === id),
+      engine: () => ({
+        generateText: async (prompt) => {
+          if (!prompt.includes(DREAM_MARKER)) return "{}";
+          seen.push(prompt.includes("Alpha") ? "bot-a" : "bot-b");
+          return "{}";
+        },
+      }),
+      busy: () => false,
+      writing: (botId, write) => {
+        if (botId === "bot-a" && failA) throw new Error("disk full");
+        return write();
+      },
+      addToAboutMe: () => 0,
+      sourceLabel: () => "chat",
+      conversations: () => chats,
+      quietMs: () => 60_000,
+      tidyHour: () => 3,
+      idleMinutes: () => 30,
+      lastActivity: () => clock.getTime() - 4 * 60 * 60_000,
+      now: () => clock,
+    });
+    clock = new Date(2026, 9, 22, 2, 0);
+    await loop.tick(); // bot-a is first in line and throws before recording a dream
+    expect(seen).toEqual(["bot-a"]);
+    expect(loop.status("bot-a").lastDream).toBeUndefined();
+    clock = new Date(2026, 9, 22, 2, 10);
+    await loop.tick(); // bot-a sits out the backoff, so bot-b gets this tick
+    expect(seen).toEqual(["bot-a", "bot-b"]);
+    clock = new Date(2026, 9, 22, 2, 59);
+    await loop.tick(); // still inside the backoff and bot-b already dreamt today
+    expect(seen).toEqual(["bot-a", "bot-b"]);
+    failA = false;
+    clock = new Date(2026, 9, 22, 3, 0); // one hour after the failure, bot-a is due again
+    await loop.tick();
+    expect(seen).toEqual(["bot-a", "bot-b", "bot-a"]);
+  });
+
   it("offers the last dream's ideas for a day, then drops them", async () => {
     answers.push(JSON.stringify({ ideas: [{ text: "Make the Friday report a routine", from: [1, 2] }] }));
     const loop = upkeep();
