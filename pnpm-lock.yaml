@@ -168,8 +168,8 @@ importers:
         specifier: ^3.0.0
         version: 3.0.0
       nodemailer:
-        specifier: 10.3.1
-        version: 10.3.1
+        specifier: 11.4.1
+        version: 11.4.1
       ogg-opus-decoder:
         specifier: 1.7.5
         version: 1.7.5
@@ -5077,6 +5077,10 @@ packages:
 
   nodemailer@10.3.1:
     resolution: {integrity: sha512-uF0AFsJC07Y1vdW7p580DKAnh7rAO+4UPSSB3mDCPNDufoiaOebV6JmrzpxB14OjEEEiBsNdYoM2Y+fN8M7BBA==}
+    engines: {node: '>=20.0.0'}
+
+  nodemailer@11.4.1:
+    resolution: {integrity: sha512-Vfj6SpGMgdMBoWm9YD3Z90aNNc8Aln5fUYFeaBebKzcAsgTJ1oBqqW/QqtQOHVbBlyMkl+6W/1ms2B7tz7K+zg==}
     engines: {node: '>=20.0.0'}
 
   nopt@10.0.1:
@@ -10939,6 +10943,8 @@ snapshots:
   node-int64@0.4.0: {}
 
   nodemailer@10.3.1: {}
+
+  nodemailer@11.4.1: {}
 
   nopt@10.0.1:
     dependencies:
