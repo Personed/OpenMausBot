@@ -9,14 +9,21 @@ const file = vi.hoisted(() => ({ pages: 1 }));
 vi.mock("pdfjs-dist", () => {
   const page = {
     cleanup: pageCleanup,
-    getViewport: ({ scale }: { scale: number }) => ({ width: 612 * scale, height: 792 * scale, convertToViewportRectangle: (rect: number[]) => rect }),
+    getViewport: ({ scale }: { scale: number }) => ({ width: 612 * scale, height: 792 * scale, convertToViewportPoint: (x: number, y: number) => [x, y] }),
     getAnnotations: async () => [],
     getTextContent: async () => ({ items: [] }),
+    streamTextContent: async function* () {},
+    render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
   };
   const pdf = { get numPages() { return file.pages; }, getPage: async () => page };
   return {
     GlobalWorkerOptions: {},
-    TextLayer: class {},
+    TextLayer: class {
+      textDivs: HTMLElement[] = [];
+      textContentItemsStr: string[] = [];
+      render() { return Promise.resolve(); }
+      cancel() {}
+    },
     getDocument: () => ({ promise: Promise.resolve(pdf), destroy: async () => destroyed() }),
   };
 });
