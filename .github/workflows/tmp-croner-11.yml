@@ -46,7 +46,7 @@ jobs:
       - run: pnpm lint
       - name: Tests around scheduling, routines and cron
         env:
-          OMB_VITEST_WORKERS: "4"
+          OMB_VITEST_WORKERS: "2"
         run: |
           pnpm exec vitest run \
             shared/routine-schedule.test.ts \
