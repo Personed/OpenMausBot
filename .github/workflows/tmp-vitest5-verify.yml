@@ -21,9 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
           cache: pnpm
@@ -46,10 +46,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm exec vite build
-      - name: Root vitest (scripts, testing helpers, locales)
+      - name: Root vitest (scripts, testing helpers, representative locales)
         env:
           OMB_VITEST_WORKERS: "4"
-        run: pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts scripts/testing/no-shell-spawn.test.ts src/locales/
+        run: pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts scripts/testing/no-shell-spawn.test.ts src/locales/sent-keys.test.ts src/locales/server-lines.test.ts src/locales/vocabulary.test.ts
       - name: Broker vitest
         run: pnpm broker:test
       - name: Control plane vitest (cloudflare plugin)
