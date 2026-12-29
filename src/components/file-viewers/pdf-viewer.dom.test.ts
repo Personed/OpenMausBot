@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const pageCleanup = vi.hoisted(() => vi.fn());
+const pageRender = vi.hoisted(() => vi.fn());
 const destroyed = vi.hoisted(() => vi.fn());
 const file = vi.hoisted(() => ({ pages: 1 }));
 vi.mock("pdfjs-dist", () => {
@@ -13,7 +14,10 @@ vi.mock("pdfjs-dist", () => {
     getAnnotations: async () => [],
     getTextContent: async () => ({ items: [] }),
     streamTextContent: async function* () {},
-    render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
+    render: (params: { canvas: HTMLCanvasElement }) => {
+      pageRender(params);
+      return { promise: Promise.resolve(), cancel: () => undefined };
+    },
   };
   const pdf = { get numPages() { return file.pages; }, getPage: async () => page };
   return {
@@ -36,6 +40,7 @@ type OnResize = (entries: Array<{ contentRect: { width: number } }>) => void;
 const resized: OnResize[] = [];
 
 beforeEach(() => {
+  pageRender.mockReset();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class {
     readonly callback: OnResize;
@@ -151,9 +156,8 @@ it("draws none of the pages a fling races past, and the ones where it stops", as
     return this.hasAttribute("data-pdf-viewer") ? 600 : 0;
   });
   const drawn = new Set<number>();
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
-    drawn.add(Number(this.closest<HTMLElement>("[data-pdf-page]")?.dataset.pdfPage));
-    return null;
+  pageRender.mockImplementation(({ canvas }: { canvas: HTMLCanvasElement }) => {
+    drawn.add(Number(canvas.closest<HTMLElement>("[data-pdf-page]")?.dataset.pdfPage));
   });
   await act(async () => root.render(createElement(PdfViewer, { data: new Blob(["%PDF-1.4"]) })));
   await vi.waitFor(() => expect(drawn).toContain(1));
