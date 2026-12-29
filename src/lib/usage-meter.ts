@@ -93,7 +93,7 @@ export function meterAmounts(meter: CloudUsageMeter): string {
  *  and `{max}` left in, and the one number format both share. Money is left
  *  out: `usd` drops trailing cents per value ("$4.20 of $15"), which one
  *  format cannot do for two numbers. */
-export function meterAmountFlow(meter: CloudUsageMeter): { template: string; used: number; max: number; format: Intl.NumberFormatOptions } | null {
+export function meterAmountFlow(meter: CloudUsageMeter): { template: string; used: number; max: number; format: Omit<Intl.NumberFormatOptions, "notation"> } | null {
   const { key, digits, money } = AMOUNT[meter.kind];
   if (money) return null;
   return { template: t(key), ...amountValues(meter), format: { maximumFractionDigits: digits } };
