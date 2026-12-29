@@ -341,6 +341,8 @@ const appConfigSchema = z.object({
     captureQuietMs: z.number().int().min(1_000).max(24 * 60 * 60_000).optional(),
     /** Local hour (0-23) after which the nightly tidy-up runs. */
     tidyHour: z.number().int().min(0).max(23).optional(),
+    /** Minutes a bot must sit idle before a dream may run outside the nightly hour; 0 keeps dreams to the night. */
+    dreamIdleMinutes: z.number().int().min(0).max(24 * 60).optional(),
   }).strict().optional(),
   threads: threadsConfigSchema.optional(), /** Swarm mode (its key keeps the earlier name, burst) on an open-source install; a Cloud's plan sets it instead. `maxParallel`: swarm threads running at once (default 10). */ burst: z.object({ maxParallel: z.number().int().min(1).max(100).optional() }).strict().optional(),
   /** Null selects automatic routing. Follow-up renames are off unless enabled. */
@@ -585,6 +587,12 @@ export function captureQuietMs(cfg: AppConfig): number {
 
 export function tidyHour(cfg: AppConfig): number {
   return cfg.memory?.tidyHour ?? DEFAULT_TIDY_HOUR;
+}
+
+/** Three hours without activity: long enough that lunch or a coffee break does not spend a dream. 0 turns idle dreaming off. */
+export const DEFAULT_DREAM_IDLE_MINUTES = 180;
+export function dreamIdleMinutes(cfg: AppConfig): number {
+  return cfg.memory?.dreamIdleMinutes ?? DEFAULT_DREAM_IDLE_MINUTES;
 }
 
 export function showToolCallsEnabled(cfg: AppConfig): boolean {
