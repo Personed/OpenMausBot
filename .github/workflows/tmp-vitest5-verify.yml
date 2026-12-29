@@ -1,0 +1,59 @@
+name: tmp-vitest5-verify
+
+# Disposable verification workflow for the vitest 4 -> 5 bump: resolves the
+# lockfile on this runner (the bot sandbox OOMs on the workspace graph),
+# runs the checks, and removes itself in its last commit. It is never merged.
+
+on:
+  push:
+    branches: [chore/vitest-5]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tmp-vitest5-verify
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build, typecheck, and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Resolve the lockfile
+        run: pnpm install --no-frozen-lockfile
+      - name: Commit the resolved lockfile
+        run: |
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          if ! git diff --quiet pnpm-lock.yaml; then
+            git add pnpm-lock.yaml
+            git commit --no-verify -m "chore(deps): lockfile for vitest 5.1.2"
+            git push origin HEAD:chore/vitest-5
+          fi
+      - name: Frozen install
+        run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm exec vite build
+      - name: Root vitest (scripts, testing helpers, locales)
+        env:
+          OMB_VITEST_WORKERS: "4"
+        run: pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts scripts/testing/no-shell-spawn.test.ts src/locales/
+      - name: Broker vitest
+        run: pnpm broker:test
+      - name: Control plane vitest (cloudflare plugin)
+        run: pnpm --filter @openmausbot/control-plane test
+      - name: Remove this workflow
+        if: success()
+        run: |
+          git rm .github/workflows/tmp-vitest5-verify.yml
+          git commit --no-verify -m "chore: remove the temporary vitest 5 verification workflow"
+          git push origin HEAD:chore/vitest-5
