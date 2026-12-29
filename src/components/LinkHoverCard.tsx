@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, CircleDot, GitCommitHorizontal, GitPullRequest, Github, Globe, Hash } from "lucide-react";
+import { ArrowUpRight, CircleDot, GitCommitHorizontal, GitPullRequest, Globe, Hash } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { githubRefLabel, type GithubRef, type GithubRefKind } from "@/lib/github-refs";
+import { GithubIcon } from "./BrandIcons";
 
 export const HOVER_OPEN_DELAY_MS = 300;
 export const HOVER_CLOSE_GRACE_MS = 150;
@@ -68,7 +69,7 @@ export function LinkPreviewCard({ href, github }: { href: string; github?: Githu
         </div>
       )}
       <div className="mt-3 flex items-center gap-2 text-[13px] leading-5 text-ink-tertiary">
-        {github ? <Github size={14} aria-hidden="true" className="shrink-0" /> : <Globe size={14} aria-hidden="true" className="shrink-0" />}
+        {github ? <GithubIcon size={14} aria-hidden="true" className="shrink-0" /> : <Globe size={14} aria-hidden="true" className="shrink-0" />}
         <span dir="ltr" className="min-w-0 flex-1 truncate [unicode-bidi:isolate]">{host}</span>
         <ArrowUpRight size={14} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />
       </div>
