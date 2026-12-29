@@ -394,7 +394,14 @@ def rename_changed_chunks():
     muda de conteúdo, então também é renomeado, até fechar o grafo.
     O hash sai do conteúdo com as referências aos chunks renomeados
     trocadas pelo stem (sem hash): determinístico e sem o problema
-    circular de hash depender do nome do vizinho.
+    circular de hash depender do nome do vizinho. Mas isso sozinho
+    faz quem só referencia (sem mudar o próprio conteúdo canônico)
+    ganhar o MESMO nome da build anterior com conteúdo diferente
+    (a referência nova dentro dele) — e com Cache-Control immutable
+    o navegador nunca busca a versão nova, ficando preso na cadeia
+    antiga. Por isso o digest mistura um fingerprint de todos os
+    chunks diretamente patchados: qualquer mudança no patch muda
+    o nome de toda a cascata, igual ao Vite.
     """
     if not CHANGED_FRONT:
         print("rename: nenhum chunk do frontend alterado")
@@ -420,6 +427,14 @@ def rename_changed_chunks():
                 closure.add(referrer)
                 queue.append(referrer)
 
+    # Fingerprint dos chunks diretamente patchados: entra em todo
+    # digest da cascata (ver docstring).
+    fp = hashlib.sha256()
+    for path in sorted(CHANGED_FRONT):
+        fp.update(os.path.basename(path).encode())
+        fp.update(contents[path])
+    fingerprint = fp.digest()
+
     # Nomes novos, sem colidir com nenhum nome existente ou atribuído.
     taken = set(by_name)
     stem_of = {n: _stem(n)[0] for n in closure}
@@ -433,7 +448,8 @@ def rename_changed_chunks():
         salt = 0
         while True:
             digest = hashlib.sha256(
-                canonical + (b"" if not salt else b"#" + str(salt).encode())
+                fingerprint + canonical
+                + (b"" if not salt else b"#" + str(salt).encode())
             ).digest()
             h = base64.urlsafe_b64encode(digest).decode().rstrip("=")[:8]
             candidate = f"{stem}-{h}.js"
@@ -530,8 +546,10 @@ def verify_frontend_integrity():
         return False
     with open(os.path.join(dist, "index.html"), "rb") as f:
         index_hash = hashlib.sha256(f.read()).hexdigest()[:16]
+    with open(os.path.abspath(__file__), "rb") as f:
+        patch_hash = hashlib.sha256(f.read()).hexdigest()[:16]
     stamp = {"patch": "subq+owner-auth", "indexHtmlSha256": index_hash,
-             "assets": len(existing)}
+             "patchSha256": patch_hash, "assets": len(existing)}
     with open(os.path.join(dist, "build-stamp.json"), "w",
               encoding="utf-8") as f:
         json.dump(stamp, f)
