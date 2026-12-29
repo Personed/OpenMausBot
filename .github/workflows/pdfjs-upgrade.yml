@@ -1,0 +1,43 @@
+name: pdfjs-upgrade
+on:
+  push:
+    branches: [chore/pdfjs-dist-6]
+permissions:
+  contents: write
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: chore/pdfjs-dist-6
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Apply patch
+        run: |
+          echo 'H4sICNIANGsCA3BkZmpzLnBhdGNoAL1YbXPbNhL+rl+B03TmqEiETFmSbblJHdvxJW069dROezOddgySoESbIhgAtK3z+L93F+CrJLvO5a5+kURgsVjsPrv7QGEcRcR157EmbJix4IbNOb1WIiV+67ETpyG/J5N9Np2GAaWTSbC3tzMm3s7OdDzuuK67tr7T7/fXdRwdEdeb7A72SN++HR11CP50UxHyJYsTLrsz0vV26C71uoNiUsznrshy5YY8ADkrQvfopJLIGP5KxXHqjwnMjWDOtXNhdA1LY6VxckxR+T7M9rfMTumEjs1soVcovRBz91oZxR4dexM6rafVKlgIFcg4M8t3qDeiO9X0Z4nmuprLZZyypCURNv2uZDAMxDITKU+1GkbgB/c25ndcquF5GP1iPlKt7sGhL5YtIjaehj6bTijlB9Odg/2wHbGXa7PhfLk8xnqCkZ6YOJMYFklNHsi/EuGz5Fchb7j8KdOxSNWAzLk+FUG+BK0Dcsnv9Ue24nJA9Crj5Pz0rJz8KFgYp/NLpjqlxjuj6ZNMSCTFshnRoZ/HSTiEAWqFKMSBLq/Vd7lMuoed2qYgJY/F8qNhEvvDIG3N67Xp2NtHAbcSOM7TMOHhyY8s+5mzEE0vhi40S0MmwzMBDltTA5a5TCmuFSjrrys7BtDI1SnT7LlltZERBPxDeg7ZNoDP+lL8God6AZ9FEp4wBaMZzL3V9v1jnN4o+1F9SDFw9uFSZDCcK+YnHHVdxP/hZRzC6Eemg8UWcxADLWMyyXHsPY/ni9p7lA7f62VyBrA5twKNRV1aqYJQBQpPhyja2x3sk755hccoTwMEDTmV7C4Fk5wHEoKP8MxJQl6TiCV4VpFe8IQb0ZMFS+dm6AxLTEgeZ8Qi9VwKm6uEaLkiD+UDIQHAUhN/pbkCnSm/I5/iVO+/lZKtHHbHIG9xV8pw4DiPIi6dXu+wVhBHxAlYGvAEduwRyXUu00Nbk/BnOCQXPMhlrFczghC9VrDNLZcE8wvMVASrh3WcXnA8HpwBwERSQWzNgUwgCkZ8cU9iRRJIDh4OiBJmAaTNPxURd2khXeqXeUprOxKbUXDIRg4WPp1ZBwxA+btbllzkGQaKh7PSyTxFmPw7YtVInQFnLNBCwuG25EYzKRDg67JrSQN+7W/129d7wnrUt9uSYMkyZUYiszOTHCLHQoBOsqpDwbKs0IdBAf9YdTiVco21htYGv8jBm47MFbc18oxDylXDdVFY91mzXDSBaJFsPQJGWOwWRtEMjhQrviEexRJem9I8pGA/VgTH21SPSWuS+LVdirK/FGNwVhWwhM+IZyzbaH3tmkbBIRpaSNFttk+WzY3vel7oUxochNHUG202tyeW193sCQFDVQYTICrwgjSlqmwsgob+jgVQWUOOePIxEe4zqDWQKPB/G1f17jZGff9NpxiUmIQK9xZNOxF5s4HQFzePL9REOvUJHadHXr+BA9Ecgpz7b5PEdm9la5310hTLs3mFx9IlTrfMqaK2FRsMiNVZlVrJP+fgI4AXMLyFA525Rpctmqb6/swVkA7FnbVS/Js3IKMB2f29Kr4IMVPdLHZtZMyyDdc7PRphdgFCU7YEgHY/pfH3Hy7cTycXI/d9F3T1qORKJLccoCHefc5ZAsIBaDg16fukNVgzT6CQw2qFBVPLnP+1aS0INKzDMlNYeCbuY33BZRzRLPKfMPE5J/WfM6CGTWP3G0g22BlPDTSrO2ia03IY9bGA/p02qbVGsmHfV7vLYKowqsJqD5a+Z7f8I0/neuGMSrlISOj6piICkImIanj3SiWIcJoKqDLCsCln+MdC60x9NxtaNYgSTKyRoc+jgj9/UWLF2ulKHkEPgXmD7bJvkVDAGGxP1CLOSAymmv6GlkLGY6MSuQZtTK3SoJ2sRWvACECdh6oQpU55cnjCCmHLg9M1QhgJfP+ahATGCH+KB1ALyuhdw3oM3uVCijvnfw7pF23ZhIU9ZBFThMUx5+kJQ+Ln1CF9We97qu2VHW8y5gdB4FG6u+t7B+PxX3e855pd2efG2OfG2Odc4FcFsPCqDDC4UQbWjAQLJoFzANGBJAfiYnHl4OT3cPtOueF/ACH4YDjUDwIwlRIN17leQapQT5mzhmOBnk6/3vPv2A4pJIa7oRAIooIMYRppl0kVb0x8uDMVPPAu1gtIC8KXPg8NmwOZZY+SY6EXVSbFQNfr2+eh0WOuoLAuBl/jxphkcErIUEsgTSQqomrvPoZyKrNFi3Na8m+oZjVc8c2aoCgubwva2Gjykids5dq54mI12h14WGHMGwzYlK8uWGhFkUNYtNSMQLZ8q7SE84PF5v3NoEhU+9ibkXPLKL+Fetppt/CNC5QsevrmJeoRuEUDicAeE2VdF1nWC/T7yqTd1SG5g7uA5uhKiHYU86Qm/j4QeNcWrHmOGHCabnBRL5cV6es1kWj3NBev/+uWCIqqJpu7BmpZcgBcaPXjEqKt9rmpr3B9G756VVp6tXHnupoZYfzuDS81zURS1V0HMV0ii5JXw44L5QwRFCQAys3aDF0AqnhZ/Yv2YOs0XqgfWkCAYldDoUmYahAcrjEkX4gE8/fxDbQc2zBaVKvETA3KonoDV7765gF3f7QE5OoZ9vXY6RdX+/XuMAOOGQgZVgjfgnYwjVibYN8ZqQ3YwkNmrUEUI4+HBteN0D1xES4C2CpdXxq59h26FbwGo7Shq7vflvDVIcPItCKwfsK6j2JXbh50495aHHENnFjhXnrq/rZTN27BD8gLNvCKnX+wdnzLBuzRD7/IGQ+We1SUD78s2kDWb6j/94Km4PdC/0DJHhwGyIQpje+kFNK5qpsgL7sXLkV2ZhrWVg43I988oNTjVcmEipq7Xr/bwSEGjVhoSenHZl6sXRZL2Ksa9FSZbwabEFCbmC+kkjjgUOlB4CcfuRS94SvllKM9mhgijSb9CX9FvWSRGAAA' | base64 -d | gunzip > /tmp/pdfjs.patch
+          echo 'eabfb29bbe4d5c9e21b3eff81666c4dc345b2f5e3c8925958e04ec0aed4ea9a6  /tmp/pdfjs.patch' | sha256sum -c
+          git apply /tmp/pdfjs.patch
+      - name: Resolve lockfile
+        run: pnpm install --no-frozen-lockfile
+      - name: Commit the upgrade
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(deps): pdfjs-dist 4.10.38 -> 6.5.438"
+          git push origin HEAD:chore/pdfjs-dist-6
+      - name: Verify install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm run typecheck
+      - name: Lint
+        run: pnpm run lint
+      - name: PDF viewer tests
+        run: pnpm exec vitest run src/lib/pdf-assets.test.ts src/components/file-viewers/pdf-viewer.dom.test.ts
+      - name: Build
+        run: pnpm run build
