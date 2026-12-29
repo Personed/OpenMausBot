@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -223,7 +223,7 @@ describe("the dream prompt and its answer", () => {
 });
 
 describe("dreaming in the upkeep loop", () => {
-  const BOT: UpkeepBot = { id: "bot-dream-test", name: "Scout", memoryUpkeep: true };
+  const BOT: UpkeepBot = { id: "bot-dream-test", name: "Scout", memoryUpkeep: true, memoryDreaming: true };
   let answers: string[];
   let prompts: string[];
   let engine: UpkeepEngine | null;
@@ -234,22 +234,38 @@ describe("dreaming in the upkeep loop", () => {
   let aboutMeAdded: string[];
 
   let dreamer: string | undefined;
+  let idleMinutes: number;
+  let lastActivityAt: number | undefined;
+  /** When each chat in `chats` was written; undefined means "always counts as fresh". */
+  let chatAt: (number | undefined)[];
+  /** Stands in for the memory write lock when a test needs to hold it. */
+  let writing: (<T>(botId: string, write: () => T) => T | Promise<T>) | undefined;
   const upkeep = (conversations = true) => createMemoryUpkeep({
     bots: () => [BOT],
     bot: (id) => (id === BOT.id ? BOT : undefined),
     engine: () => engine,
     busy: () => busy,
+    ...(writing ? { writing } : {}),
     addToAboutMe: (_from, texts) => { aboutMeAdded.push(...texts); return texts.length; },
     sourceLabel: () => 'chat "Plans"',
-    ...(conversations ? { conversations: (_botId: string, since: number) => { sinces.push(since); return chats; } } : {}),
+    ...(conversations ? { conversations: (_botId: string, since: number) => {
+      sinces.push(since);
+      return chats.filter((_, index) => chatAt[index] === undefined || chatAt[index]! >= since);
+    } } : {}),
     quietMs: () => 60_000,
     tidyHour: () => 3,
+    idleMinutes: () => idleMinutes,
+    lastActivity: () => lastActivityAt,
     dreamer: () => dreamer,
     now: () => clock,
   });
 
   beforeEach(() => {
     dreamer = undefined;
+    idleMinutes = 0;
+    lastActivityAt = undefined;
+    chatAt = [];
+    writing = undefined;
     closeMessageDb();
     rmSync(DATA_DIR, { recursive: true, force: true });
     rmSync(WORKSPACES_DIR, { recursive: true, force: true });
@@ -259,6 +275,7 @@ describe("dreaming in the upkeep loop", () => {
     sinces = [];
     aboutMeAdded = [];
     BOT.memoryUpkeep = true;
+    BOT.memoryDreaming = true;
     BOT.memoryLearnAboutMe = undefined;
     clock = new Date(2026, 9, 22, 10, 0);
     chats = [
@@ -379,6 +396,7 @@ describe("dreaming in the upkeep loop", () => {
     BOT.memoryUpkeep = false;
     expect((await upkeep().dream(BOT.id)).note).toContain("off or paused");
     BOT.memoryUpkeep = true;
+    BOT.memoryDreaming = true;
     expect((await upkeep(false).dream(BOT.id)).note).toContain("not available");
     engine = {};
     expect((await upkeep().dream(BOT.id)).note).toBe(NO_DREAM_ENGINE);
@@ -432,6 +450,303 @@ describe("dreaming in the upkeep loop", () => {
     expect(prompts).toHaveLength(1);
   });
 
+  it("dreams in the day once the person has left the bot idle, without waiting for the night", async () => {
+    idleMinutes = 30;
+    const loop = upkeep();
+    clock = new Date(2026, 9, 22, 10, 0);
+    lastActivityAt = clock.getTime() - 10 * 60_000;
+    await loop.tick();
+    expect(prompts).toHaveLength(0);
+    lastActivityAt = clock.getTime() - 31 * 60_000;
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    // One dream a day, however long it stays idle — and the cap survives a restart (state is on disk).
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    const restarted = upkeep();
+    await restarted.tick();
+    expect(prompts).toHaveLength(1);
+  });
+
+  it("does not dream for a bot that never ran anything, even when idle dreaming is on", async () => {
+    idleMinutes = 30;
+    clock = new Date(2026, 9, 22, 10, 0);
+    lastActivityAt = undefined;
+    await upkeep().tick();
+    expect(prompts).toHaveLength(0);
+  });
+
+  it("does not dream twice across midnight, even with fresh chats", async () => {
+    idleMinutes = 30;
+    const loop = upkeep();
+    clock = new Date(2026, 9, 22, 23, 50);
+    lastActivityAt = clock.getTime() - 31 * 60_000;
+    chatAt = [new Date(2026, 9, 22, 20, 0).getTime(), new Date(2026, 9, 22, 20, 5).getTime()];
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    // Ten minutes later, after midnight, with chats written in between: the minimum gap holds it back.
+    clock = new Date(2026, 9, 23, 0, 10);
+    lastActivityAt = clock.getTime() - 31 * 60_000;
+    chatAt = [new Date(2026, 9, 23, 0, 0).getTime(), new Date(2026, 9, 23, 0, 5).getTime()];
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    // Once the gap has passed, the once-a-day idle quota lets the next day's dream run.
+    clock = new Date(2026, 9, 23, 12, 10);
+    lastActivityAt = clock.getTime() - 31 * 60_000;
+    await loop.tick();
+    expect(prompts).toHaveLength(2);
+  });
+
+  it("needs new chats written after the last dream before it dreams again", async () => {
+    idleMinutes = 30;
+    const loop = upkeep();
+    clock = new Date(2026, 9, 22, 10, 0);
+    lastActivityAt = clock.getTime() - 31 * 60_000;
+    chatAt = [new Date(2026, 9, 22, 9, 0).getTime(), new Date(2026, 9, 22, 9, 5).getTime()];
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    // Next day, idle long enough, but the same chats: nothing new, no dream.
+    clock = new Date(2026, 9, 23, 10, 0);
+    lastActivityAt = clock.getTime() - 3 * 60 * 60_000;
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    // Two fresh chats unlock the next dream.
+    chatAt = [new Date(2026, 9, 23, 8, 0).getTime(), new Date(2026, 9, 23, 8, 5).getTime()];
+    await loop.tick();
+    expect(prompts).toHaveLength(2);
+  });
+
+  it("does not retry a failed dream on the same chats the next day", async () => {
+    // A dream that timed out recorded lastDream but never moved dreamedTo; its chats must not count as fresh again.
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(join(DATA_DIR, "memory-upkeep.json"), JSON.stringify({
+      bots: { [BOT.id]: { lastDream: { at: new Date(2026, 9, 22, 10, 0).getTime(), conversations: 2, learned: [], outdated: [], ideas: [], aboutMe: 0, note: "The dream did not answer in time." } } },
+    }));
+    idleMinutes = 30;
+    clock = new Date(2026, 9, 23, 10, 0);
+    lastActivityAt = clock.getTime() - 3 * 60 * 60_000;
+    chatAt = [new Date(2026, 9, 22, 9, 0).getTime(), new Date(2026, 9, 22, 9, 5).getTime()];
+    await upkeep().tick();
+    expect(prompts).toHaveLength(0);
+    // New chats after the failed dream do count.
+    chatAt = [new Date(2026, 9, 23, 8, 0).getTime(), new Date(2026, 9, 23, 8, 5).getTime()];
+    await upkeep().tick();
+    expect(prompts).toHaveLength(1);
+  });
+
+  it("allows only one idle dream per calendar day, even after the 12 h gap has passed", async () => {
+    idleMinutes = 30;
+    const loop = upkeep();
+    clock = new Date(2026, 9, 22, 0, 5);
+    lastActivityAt = clock.getTime() - 31 * 60_000;
+    chatAt = [new Date(2026, 9, 21, 20, 0).getTime(), new Date(2026, 9, 21, 20, 5).getTime()];
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    // Same calendar day, 12 h 05 min later with fresh chats and long idle: only the once-a-day cap blocks this.
+    clock = new Date(2026, 9, 22, 12, 10);
+    lastActivityAt = clock.getTime() - 3 * 60 * 60_000;
+    chatAt = [new Date(2026, 9, 22, 12, 0).getTime(), new Date(2026, 9, 22, 12, 2).getTime()];
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    // After midnight the next day's idle dream runs.
+    clock = new Date(2026, 9, 23, 0, 10);
+    lastActivityAt = clock.getTime() - 3 * 60 * 60_000;
+    await loop.tick();
+    expect(prompts).toHaveLength(2);
+  });
+
+  it("does not add an idle dream on a day the owner's nightly dream already ran", async () => {
+    dreamer = BOT.id;
+    idleMinutes = 30;
+    const loop = upkeep();
+    clock = new Date(2026, 9, 22, 3, 10);
+    lastActivityAt = clock.getTime() - 31 * 60_000;
+    chatAt = [new Date(2026, 9, 21, 20, 0).getTime(), new Date(2026, 9, 21, 20, 5).getTime()];
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    // Same day, evening, idle for hours and fresh chats: the nightly dream already counted as today's dream.
+    clock = new Date(2026, 9, 22, 20, 0);
+    lastActivityAt = clock.getTime() - 3 * 60 * 60_000;
+    chatAt = [new Date(2026, 9, 22, 19, 0).getTime(), new Date(2026, 9, 22, 19, 5).getTime()];
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    // Next night's slot is free again.
+    clock = new Date(2026, 9, 23, 3, 10);
+    lastActivityAt = clock.getTime() - 3 * 60 * 60_000;
+    chatAt = [new Date(2026, 9, 23, 2, 0).getTime(), new Date(2026, 9, 23, 2, 5).getTime()];
+    await loop.tick();
+    expect(prompts).toHaveLength(2);
+  });
+
+  it("keeps the owner's nightly dream after an idle dream ran earlier that night", async () => {
+    dreamer = BOT.id;
+    idleMinutes = 30;
+    const loop = upkeep();
+    clock = new Date(2026, 9, 22, 0, 5);
+    lastActivityAt = clock.getTime() - 31 * 60_000;
+    chatAt = [new Date(2026, 9, 21, 20, 0).getTime(), new Date(2026, 9, 21, 20, 5).getTime()];
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
+    // New chats arrive; at 03:05 the owner's night slot still runs even though an idle dream used today's date.
+    chatAt = [new Date(2026, 9, 22, 2, 0).getTime(), new Date(2026, 9, 22, 2, 5).getTime()];
+    clock = new Date(2026, 9, 22, 3, 5);
+    await loop.tick();
+    expect(prompts).toHaveLength(2);
+    // The night slot is then spent for the day.
+    chatAt = [new Date(2026, 9, 22, 3, 40).getTime(), new Date(2026, 9, 22, 3, 45).getTime()];
+    clock = new Date(2026, 9, 22, 4, 0);
+    await loop.tick();
+    expect(prompts).toHaveLength(2);
+  });
+
+  it("writes nothing when a turn arrives while the dream is still thinking", async () => {
+    ensureWorkspace(BOT.id);
+    writeMemoryFile(BOT.id, "# Memory\n\n- 2026-09-01 · The person lives in Pune\n");
+    idleMinutes = 30;
+    chats[0]!.lines[0]!.text = "I want drafts under 100 words. I review drafts with my editor.";
+    chats[1]!.lines[0]!.text = "Again, drafts under 100 words. I review drafts with my editor. I moved to Bangalore.";
+    const evidence = chats.map((chat) => chat.lines[0]!.text);
+    let release!: (answer: string) => void;
+    let started!: () => void;
+    const thinking = new Promise<void>((resolve) => { started = resolve; });
+    engine = {
+      generateText: (prompt) => {
+        if (!prompt.includes(DREAM_MARKER)) return Promise.resolve(prompt.includes("TIDY") ? '{"pairs": []}' : '{"moves": []}');
+        prompts.push(prompt);
+        started();
+        return new Promise<string>((done) => { release = done; });
+      },
+    };
+    const loop = upkeep();
+    clock = new Date(2026, 9, 22, 10, 0);
+    lastActivityAt = clock.getTime() - 31 * 60_000;
+    const before = memory();
+    const ticking = loop.tick();
+    await thinking;
+    busy = true; // a person's turn enters while the dream model is still answering
+    release(JSON.stringify({
+      learned: [{ text: "The person wants drafts under 100 words", from: [1, 2], evidence, confidence: 0.9 }],
+    }));
+    await ticking;
+    expect(prompts).toHaveLength(1);
+    expect(memory()).toBe(before);
+    expect(loop.status(BOT.id).lastDream).toBeUndefined();
+  });
+
+  it("writes nothing when a turn arrives while the dream waits for the write lock", async () => {
+    ensureWorkspace(BOT.id);
+    writeMemoryFile(BOT.id, "# Memory\n\n- 2026-09-01 · The person lives in Pune\n");
+    idleMinutes = 30;
+    chats[0]!.lines[0]!.text = "I want drafts under 100 words. I review drafts with my editor.";
+    chats[1]!.lines[0]!.text = "Again, drafts under 100 words. I review drafts with my editor. I moved to Bangalore.";
+    const evidence = chats.map((chat) => chat.lines[0]!.text);
+    answers.push(JSON.stringify({
+      learned: [{ text: "The person wants drafts under 100 words", from: [1, 2], evidence, confidence: 0.9 }],
+    }));
+    let lockEntered!: () => void;
+    let releaseLock!: () => void;
+    const waitingForLock = new Promise<void>((resolve) => { lockEntered = resolve; });
+    writing = async (_botId, write) => {
+      lockEntered();
+      await new Promise<void>((resolve) => { releaseLock = resolve; });
+      return write();
+    };
+    const loop = upkeep();
+    clock = new Date(2026, 9, 22, 2, 0); // before the tidy hour, so only the dream takes the write lock
+    lastActivityAt = clock.getTime() - 31 * 60_000;
+    const before = memory();
+    const ticking = loop.tick();
+    await waitingForLock; // the answer passed the first busy check and the write is queued behind another writer
+    busy = true; // a person's turn starts before the lock is granted
+    releaseLock();
+    await ticking;
+    expect(prompts).toHaveLength(1);
+    expect(memory()).toBe(before);
+    expect(loop.status(BOT.id).lastDream).toBeUndefined();
+  });
+
+  it("starts at most one dream per tick and lets the owner's night slot go first", async () => {
+    const bots: UpkeepBot[] = [
+      { id: "bot-a", name: "Alpha", memoryUpkeep: true, memoryDreaming: true },
+      { id: "bot-b", name: "Beta", memoryUpkeep: true, memoryDreaming: true },
+    ];
+    const seen: string[] = [];
+    const loop = createMemoryUpkeep({
+      bots: () => bots,
+      bot: (id) => bots.find((bot) => bot.id === id),
+      engine: () => ({
+        generateText: async (prompt) => {
+          if (!prompt.includes(DREAM_MARKER)) return "{}";
+          seen.push(bots.find((bot) => prompt.includes(bot.name))?.id ?? "?");
+          return "{}";
+        },
+      }),
+      busy: () => false,
+      addToAboutMe: () => 0,
+      sourceLabel: () => "chat",
+      conversations: () => chats,
+      quietMs: () => 60_000,
+      tidyHour: () => 3,
+      idleMinutes: () => 30,
+      lastActivity: () => new Date(2026, 9, 22, 2, 0).getTime() - 4 * 60 * 60_000,
+      dreamer: () => "bot-b",
+      now: () => new Date(2026, 9, 22, 3, 30),
+    });
+    await loop.tick();
+    expect(seen).toEqual(["bot-b"]); // the nightly owner, even though bot-a comes first and is idle too
+    await loop.tick();
+    expect(seen).toEqual(["bot-b", "bot-a"]);
+    await loop.tick();
+    expect(seen).toHaveLength(2);
+  });
+
+  it("keeps a failing idle bot from taking every tick's dream slot", async () => {
+    const bots: UpkeepBot[] = [
+      { id: "bot-a", name: "Alpha", memoryUpkeep: true, memoryDreaming: true },
+      { id: "bot-b", name: "Beta", memoryUpkeep: true, memoryDreaming: true },
+    ];
+    const seen: string[] = [];
+    let failA = true;
+    const loop = createMemoryUpkeep({
+      bots: () => bots,
+      bot: (id) => bots.find((bot) => bot.id === id),
+      engine: () => ({
+        generateText: async (prompt) => {
+          if (!prompt.includes(DREAM_MARKER)) return "{}";
+          seen.push(prompt.includes("Alpha") ? "bot-a" : "bot-b");
+          return "{}";
+        },
+      }),
+      busy: () => false,
+      writing: (botId, write) => {
+        if (botId === "bot-a" && failA) throw new Error("disk full");
+        return write();
+      },
+      addToAboutMe: () => 0,
+      sourceLabel: () => "chat",
+      conversations: () => chats,
+      quietMs: () => 60_000,
+      tidyHour: () => 3,
+      idleMinutes: () => 30,
+      lastActivity: () => clock.getTime() - 4 * 60 * 60_000,
+      now: () => clock,
+    });
+    clock = new Date(2026, 9, 22, 2, 0);
+    await loop.tick(); // bot-a is first in line and throws before recording a dream
+    expect(seen).toEqual(["bot-a"]);
+    expect(loop.status("bot-a").lastDream).toBeUndefined();
+    clock = new Date(2026, 9, 22, 2, 10);
+    await loop.tick(); // bot-a sits out the backoff, so bot-b gets this tick
+    expect(seen).toEqual(["bot-a", "bot-b"]);
+    clock = new Date(2026, 9, 22, 2, 59);
+    await loop.tick(); // still inside the backoff and bot-b already dreamt today
+    expect(seen).toEqual(["bot-a", "bot-b"]);
+    failA = false;
+    clock = new Date(2026, 9, 22, 3, 0); // one hour after the failure, bot-a is due again
+    await loop.tick();
+    expect(seen).toEqual(["bot-a", "bot-b", "bot-a"]);
+  });
+
   it("offers the last dream's ideas for a day, then drops them", async () => {
     answers.push(JSON.stringify({ ideas: [{ text: "Make the Friday report a routine", from: [1, 2] }] }));
     const loop = upkeep();
@@ -440,5 +755,40 @@ describe("dreaming in the upkeep loop", () => {
     expect(loop.ideas(BOT.id)).toEqual({ ideas: ["Make the Friday report a routine"], conversations: 2 });
     clock = new Date(clock.getTime() + 25 * 60 * 60_000);
     expect(loop.ideas(BOT.id)).toEqual({ ideas: [], conversations: 0 });
+  });
+
+  it("never dreams for a bot that did not opt in, idle or nightly or by hand", async () => {
+    BOT.memoryDreaming = undefined;
+    idleMinutes = 30;
+    lastActivityAt = clock.getTime() - 4 * 60 * 60_000;
+    dreamer = BOT.id;
+    clock = new Date(2026, 9, 22, 3, 30);
+    const loop = upkeep();
+    await loop.tick();
+    expect(prompts).toHaveLength(0);
+    const report = await loop.dream(BOT.id);
+    expect(report.note).toContain("Dreaming is off for this bot");
+    expect(prompts).toHaveLength(0);
+  });
+
+  it("logs every cycle in the bot's DREAMS.md diary, including what the gates rejected", async () => {
+    chats[0]!.lines[0]!.text = "I want drafts under 100 words.";
+    chats[1]!.lines[0]!.text = "Again, drafts under 100 words.";
+    const evidence = chats.map((chat) => chat.lines[0]!.text);
+    answers.push(JSON.stringify({
+      learned: [
+        { text: "The person wants drafts under 100 words", from: [1, 2], evidence, confidence: 0.9 },
+        { text: "The person lives in Atlantis", from: [1, 2], evidence, confidence: 0.9 },
+      ],
+      ideas: [{ text: "Keep a short-draft checklist as a skill", from: [1, 2] }],
+    }));
+    await upkeep().dream(BOT.id);
+    const diary = readFileSync(join(workspaceDir(BOT.id), "DREAMS.md"), "utf8");
+    expect(diary).toContain("# Dreams");
+    expect(diary).toContain("manual · 2 conversation(s)");
+    expect(diary).toContain("- learned (MEMORY.md): The person wants drafts under 100 words");
+    expect(diary).toContain("- idea: Keep a short-draft checklist as a skill");
+    expect(diary).toContain("- rejected by the gates: 1");
+    expect(diary).not.toContain("Atlantis");
   });
 });

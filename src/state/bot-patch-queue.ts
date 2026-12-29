@@ -48,6 +48,7 @@ export type BotUpdatePatch = Partial<
     | "browserProfile"
     | "memoryUpkeep"
     | "memoryLearnAboutMe"
+    | "memoryDreaming"
     | "cacheKeepWarm"
     | "maxThreads"
     | "checkWork"

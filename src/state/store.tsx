@@ -330,7 +330,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "asOf" | "mascotFac
   fallback?: ModelSelection[];
   browser?: boolean;
   recordBrowserSteps?: boolean;
-  memoryUpkeep?: boolean; memoryLearnAboutMe?: boolean;
+  memoryUpkeep?: boolean; memoryLearnAboutMe?: boolean; memoryDreaming?: boolean;
   cacheKeepWarm?: boolean | null; maxThreads?: number | null;
   helperModel?: boolean; checkWork?: import("../../shared/check-work").CheckWork | null;
   mcpServers?: string[] | null;
