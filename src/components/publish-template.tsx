@@ -1,9 +1,10 @@
 import { useSyncExternalStore, type ReactNode } from "react";
-import { Download, FolderDown, Github, Globe, Library, Upload } from "lucide-react";
+import { Download, FolderDown, Globe, Library, Upload } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { useTeamPeople } from "@/state/team-people";
+import { GithubIcon } from "./BrandIcons";
 import { ShareTemplateDialog } from "./lazy-screens";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
 import { useRepoPublishOffered, useTeamTemplatesOwner } from "./TemplateCard";
@@ -40,7 +41,7 @@ export function usePublishChoices(): (bot: Pick<Bot, "id" | "name" | "yourAccess
     const desktop = Boolean(window.ogb?.pickFolder) && window.ogb?.remoteClient?.active !== true;
     const choices: Array<Omit<PublishChoice, "onSelect">> = [
       { key: "community", label: t("template.publishToCommunity"), icon: <Globe size={16} /> },
-      ...(repo ? [{ key: "repo" as const, label: t("template.publishToRepo"), icon: <Github size={16} /> }] : []),
+      ...(repo ? [{ key: "repo" as const, label: t("template.publishToRepo"), icon: <GithubIcon size={16} /> }] : []),
       ...(team ? [{ key: "team" as const, label: t("template.addToTeam", { team }), icon: <Library size={16} /> }] : []),
       ...(desktop ? [{ key: "save" as const, label: t("template.saveFolder"), icon: <FolderDown size={16} /> }] : []),
       { key: "download", label: t("template.download"), icon: <Download size={16} /> },
