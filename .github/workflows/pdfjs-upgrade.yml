@@ -19,15 +19,15 @@ jobs:
           cache: pnpm
       - name: Apply fix
         run: |
-          echo 'H4sICLYCNGsCA2RlbHRhMi5wYXRjaAC9VE1v2kAQvftXjHIywTY4RQSMqFIlVRspVVGL2gPiYOyx2cbetXYXAkL+7531h3CaSpU49LY7++bNvDejjVmSgOumTEM4UDIaRCIvBEeu1SBhGbp7hi8o1aCIk+bsxSL3NCrtaQWbC5IsxmM8wBDH6E98z7vFd/Fk4oM/HI5HI8t13Yt6sfr9/mX93N2BO3X8EfSnzo0PdI0EVxpMLsxhz7ytYEpjbNs9mL8H+wRFmKIKwIey15tZBpKL6Nm+ogq/lBsT+sqBGn2yABpCk0WEVYRiGYZ8VwRV+L6+OJZrnlLUP6jPQkgdmHIqCqmVMoDmGADf5RuUVL5p6IXFehvA2L+B6xrjwBZZuiWC22knSJ3sUeqlaAt8w0iHPDWktqRzy71aV9wmRGUcq/+/G1sIxk2VQ0vqwLE9VuyrA0XWVXPQNPeBc6FDzcjuAEJ15FEzhdX6DFriQd8LrtHQd0HULtOYU+pqfdastMQw/0tSsuORKXVt0k9lA5dI6y2DM2UhRc4UWbOoD55EJbI92j0SHfIIsxa8o8yEcYxbTeWsszxxYnbHCDAmLMwGmrpUUO8kr7bVq/ZyBqVjYAbyWmC1gDVpk9Xs4qdMbMLsp5DPKL8WjX9GUrWORvtTeDSqoixU6iz27UsdB9D08sD2RPN5+eXpY4Y5OUe2zsnbWRfUmPpojP+uiYj8Zjz9E1rb2hX8xk7S3aJrX6ux1KHyPP4HEe3yaoz/HhGZTlOK6aOQ4vjayyZIv0KvO66S/oPfgRHe6VYFAAA=' | base64 -d | gunzip > /tmp/delta.patch
-          echo 'eeac26d5da9422b2a9d8e0566e2267ff78dd0062eae2977231d8855be24bda8e  /tmp/delta.patch' | sha256sum -c
+          echo 'H4sICHADNGsCA2RlbHRhMy5wYXRjaAClVm1v2zYQ/u5fcRAwgJol2UaclzkvbZYmW4A1CdygX4KgoMVTzFUmBZK24xr+7z1S8kvWoNgyA3Yo6XnuHt49R0XIooA0fZIOeMeavJPrSaUVKmc7hSwxnUmco7GdShTNOhN6kjm0LnMWRm8gtaQS+AyHuCeOjnpZVgjkh/k+9Lrdg36/labpm7S02u322/S8fw9pPzmAdj85BLqQxDYOlpAb5A6HWrsE3KJC8EtYQWH0BCJ6mLuUAnXyUlKy6Li1pfLCobnk+TiBERbaYL0WaHMjR5gAPleYU1xJX63uScqVVNKOUSQwk5skM+lV+tAtyLWyDir+hBclcjWt4JSg2VhL61AwFsPpmb9RKBbHx632Fj9EKrn5ObwJTwqd0QsU/wrty/sakC1DXjuAHqwCniATnX9lETXhb5sKQkcJ1OhlaEFvj8rf7vWTXtd34ecE8J8ndOdKacedJDUD4Hah8gby8JhsQPf47C60ctSklyCSSfWdEPXhkXQ2DCoA8skrpGKqcp/qV09frpJW6uEmFHewDVlR56TFAdzVi8yg1eUMWZxAzlWO5Ro8JWYhFRXbJ2+/iFZxw72ypefMOK3+vP/410VYX5Y4IV3EqqsRmLDT6obtXVA/MuimRsEbxTVhVqFAdEW/jblEQe1f+iKDmk7ufM99bdb5vD+y4IRjYnuYh7xsgn/cBF2rDH7YOwgz2a2HMszfrRqild+85Rjt30jvsHNj+OJk6RX5Zg1prHzV5lK48cCrGpH1V7A6qy2spdjY14RoYrAJTDY4JS+EcdvOLWPbOm9rHOxJNHQsDurJsdZNR3+UesRLFl1/+jK8PL+4/+K/lzefr4e3Nx8vb+7Jxc5M8VVOreJ2ZNHM0BAyL7m1a7+TLYVW5YIaVZYjnn/dCj+uR2i/l/xGM7R/kByFk8yxSBg+t6DoPARdgBtjPZnAoSilegLDc7qquKWDiCsREAS2MB+jQQpB86ArS1q4be16yY2lzcbcnjtqxGjqkHJxx9PtKRvF8A4Oul0YQDfsdhXveMcLU1RuhXP4hO6k7tSZL2ZaF6Za3Cr2g+szsrDT3g8JROSoMKTPLopDQ64nVQ0LhwJbjywwL/eVGSKz1mMc5GRcCHYThARClpfa0ol44nkN44xFD5uN+lo+RvG7zN8hK2R001s8rnexKZaaluXxK/75h1y2nnZY/YfJ/0F6zftf4rfd4nPu/z3IHdudWkOvwqw+rFj9nmwysDtRfA7tT2gHPvIgtPh3sjh7iH65+3CV9rJ+9Bj7N8NuCmq5/3ulTTNw9TuShe3FmdO+01wq1vO07wafnoe7CAAA' | base64 -d | gunzip > /tmp/delta.patch
+          echo 'd1636bbb0281f4fec80a1b25d1f43ab3e8bf49926672109271fe2b52a893dc67  /tmp/delta.patch' | sha256sum -c
           git apply /tmp/delta.patch
       - name: Commit the fix
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "test(pdf): model the v6 page and text layer in the viewer dom test"
+          git commit -m "test(pdf): count real page renders in the fling test"
           git push origin HEAD:chore/pdfjs-dist-6
       - name: Verify install
         run: pnpm install --frozen-lockfile
