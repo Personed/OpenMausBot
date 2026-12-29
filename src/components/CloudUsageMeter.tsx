@@ -1,5 +1,6 @@
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Gauge, Loader2, X } from "lucide-react";
+import NumberFlow from "@number-flow/react";
 
 import type { CloudPlanBridge, CloudPlanSnapshot, CloudUpgradePreview, CloudUpgradeRefusal } from "../../electron/cloud-account.mjs";
 import type { CloudUsage, CloudUsageMeter } from "../../electron/cloud-home.mjs";
@@ -271,7 +272,7 @@ export function UsageSummaryCard({ kind, title, percent, label, note, children }
     <section data-usage-summary={kind} data-band={band} aria-label={label} className={cn(SIMPLE_CARD, "px-4 py-3.5")}>
       <p className="text-[13px] leading-[18px] text-ink">{title}</p>
       <p className="mt-2 flex items-baseline gap-1.5">
-        <span className="text-[22px] font-medium leading-7 tracking-[-0.012em] text-ink tabular-nums">{percent}%</span>
+        <NumberFlow value={percent} suffix="%" spinTiming={{ duration: 300 }} className="text-[22px] font-medium leading-7 tracking-[-0.012em] text-ink tabular-nums" />
         <span className="text-[13px] text-ink-secondary">{t("settings.simple.billing.used")}</span>
       </p>
       <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mt-2 h-1 w-full overflow-hidden rounded-full bg-ink/[0.04]">
