@@ -19,15 +19,15 @@ jobs:
           cache: pnpm
       - name: Apply fix
         run: |
-          echo 'H4sICO4BNGsCA2RlbHRhLnBhdGNoALVUbW/TMBD+3l9xyweU0CR92Uu3shQE2kfQBGhfpgq5yaW16tqR7WwtJf+di5PQMgQCBFUbN36eu3vufOeM5zlE0ZJbYAOj00GqNoWSKK0Z5Fxg9MDxEbUZ3Gb5nfsbW7OFxe9ze1xmuAW8uhheXWZxfH6+wMnFBEbD4cXZWS+Koj+J3Ov3+38U/dUriM7Gl+EV9OtlArSRlzK1XEkg6i1bor+HIstDkOVmgToEkzKBtPDP9FTyg1slMoI2zKYrNCGkpdYUG6op7HtQf1IljQXL9BItJJAy+cBM3PJeNJwGjR95ZlfEecvsKs6FUtqv1RdKd9hz0IwkBt/brZAvV/Ynhi14sIwOquhpcVtbtp7o96bZ871x5nVsnoN/0pID0GhLLVtIUFaUSYZ6Cu/d+pGZNXyhqglBjgsqZNwQqJ5N9m2IaRc/hE5tCFYzaXKlN9NGMCRJAiN4CSW5yLnEDKZw76AQhu579DKHijT3/1bYtK3DvxbkDquJFRdabbjBOK1bxvdRa0UKS7mW6lEGkMy6xmnL3jCA03kxmaLK4cZtPHsGDokl26AT5TVpcrl8UzOFwOxmm2JR97QXBGDQvtZqjdK3usROVhXElAUTYuf7TfhWKdWoLtULl4Gbl8kpDUr/bDIKL//fvJCiaran/ktXzNIBWb3zgup6sCitVXLWkK4HGX+YVc3LvjusuiaCy7WJN6zw/fpvCO6eaesawdFI3m9HIezotx3TOp5Tvt+GhhgPqO1HddfuvMeUyr8U6LySrNR2jfbE36/93Cou7cHH/XAewuFtNP/R6W+Ie+p0/J3T03l31NCOLlwzWOMu2bvaVLDSmCd7Z1FqUbVDkHifFoLJtUdWIvGkIhZ1HDWGVKpAidoDy63AY1OmOYsEW5DFYbeLTkkJZsw7atjEYwujRGkRPkckGFaKcpoulhFLU2qIwejcA2N3tfc9zXJOt4W73TZc+tvRSX1qJwFNpyqOgF0N7Bzg7ssWolA+0SECsiSsuRKPwJ0DyTqg5oPB7NtoVL2vvOGM+goHAAA=' | base64 -d | gunzip > /tmp/delta.patch
-          echo 'b4e2fb912453ebc28bbc3daf3e9f9f092e1a9542045bfcb4a085c63d3581e2e2  /tmp/delta.patch' | sha256sum -c
+          echo 'H4sICLYCNGsCA2RlbHRhMi5wYXRjaAC9VE1v2kAQvftXjHIywTY4RQSMqFIlVRspVVGL2gPiYOyx2cbetXYXAkL+7531h3CaSpU49LY7++bNvDejjVmSgOumTEM4UDIaRCIvBEeu1SBhGbp7hi8o1aCIk+bsxSL3NCrtaQWbC5IsxmM8wBDH6E98z7vFd/Fk4oM/HI5HI8t13Yt6sfr9/mX93N2BO3X8EfSnzo0PdI0EVxpMLsxhz7ytYEpjbNs9mL8H+wRFmKIKwIey15tZBpKL6Nm+ogq/lBsT+sqBGn2yABpCk0WEVYRiGYZ8VwRV+L6+OJZrnlLUP6jPQkgdmHIqCqmVMoDmGADf5RuUVL5p6IXFehvA2L+B6xrjwBZZuiWC22knSJ3sUeqlaAt8w0iHPDWktqRzy71aV9wmRGUcq/+/G1sIxk2VQ0vqwLE9VuyrA0XWVXPQNPeBc6FDzcjuAEJ15FEzhdX6DFriQd8LrtHQd0HULtOYU+pqfdastMQw/0tSsuORKXVt0k9lA5dI6y2DM2UhRc4UWbOoD55EJbI92j0SHfIIsxa8o8yEcYxbTeWsszxxYnbHCDAmLMwGmrpUUO8kr7bVq/ZyBqVjYAbyWmC1gDVpk9Xs4qdMbMLsp5DPKL8WjX9GUrWORvtTeDSqoixU6iz27UsdB9D08sD2RPN5+eXpY4Y5OUe2zsnbWRfUmPpojP+uiYj8Zjz9E1rb2hX8xk7S3aJrX6ux1KHyPP4HEe3yaoz/HhGZTlOK6aOQ4vjayyZIv0KvO66S/oPfgRHe6VYFAAA=' | base64 -d | gunzip > /tmp/delta.patch
+          echo 'eeac26d5da9422b2a9d8e0566e2267ff78dd0062eae2977231d8855be24bda8e  /tmp/delta.patch' | sha256sum -c
           git apply /tmp/delta.patch
       - name: Commit the fix
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "fix(pdf): pdf.js 6 render() takes canvas; viewport rectangle by points"
+          git commit -m "test(pdf): model the v6 page and text layer in the viewer dom test"
           git push origin HEAD:chore/pdfjs-dist-6
       - name: Verify install
         run: pnpm install --frozen-lockfile
